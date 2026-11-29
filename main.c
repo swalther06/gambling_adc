@@ -55,17 +55,21 @@ int main(void)
         CY_ASSERT(0);
     }
 
-    SEGGER_RTT_Init();
-    fsm_ctxt_t ctxt;
+    fsm_ctxt_t ctxt = {0};
     context_init(&ctxt);
+    XMC_Delay(500);
 
     for (;;)
-    {
+    {   
         ctxt.rpi_rd_valid = read_rpi(&ctxt.from_rpi);
         fsm_step(&ctxt);
+        XMC_Delay(10);
         write_rpi(&ctxt.to_rpi);
 
     }
+
+
+    
 }
 
 /* [] END OF FILE */

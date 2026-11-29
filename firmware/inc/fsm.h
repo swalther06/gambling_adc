@@ -53,6 +53,8 @@ void fsm_step(fsm_ctxt_t *ctxt);
 
 void context_init(fsm_ctxt_t *ctxt);
 
+void stepper_speed_init(void);
+
 void set_stepper_timer(uint16_t rpm);
 
 

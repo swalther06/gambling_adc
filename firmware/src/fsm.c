@@ -1,6 +1,7 @@
 #include "fsm.h"
 #include "rpi_comms.h"
 #include "SEGGER_RTT.h"
+#include "xmc_scu.h"
 
 state_t state_idle_run(fsm_ctxt_t *ctxt) {
     if (ctxt->start_scan) {
@@ -107,12 +108,12 @@ void fsm_step(fsm_ctxt_t *ctxt) {
 
 
 void context_init(fsm_ctxt_t *ctxt) {
-    ctxt->turret = stepper_factory(DIR_PORT, 
-                                    DIR_PIN, 
-                                    STEP_PORT, 
-                                    STEP_PIN, 
-                                    SLEEP_PORT, 
-                                    SLEEP_PIN);
+    ctxt->turret = stepper_factory(XMC_GPIO_PORT1, 
+                                    0, 
+                                    XMC_GPIO_PORT1, 
+                                    1, 
+                                    XMC_GPIO_PORT1, 
+                                    8);
     stepper_init(&ctxt->turret);
     ctxt->start_scan = 1;
 }
