@@ -5,6 +5,14 @@
 #ifndef STEPPER
 #define STEPPER
 
+#include "xmc_gpio.h"
+#include "direction.h"
+#include <stdint.h>
+#include <assert.h>
+
+
+#define REVOLUTION_STEPS 200
+
 // Stepper rotation direction 
 // Which DIR pin level gives CW vs CCW depends on coil wiring.
 typedef enum : uint8_t{

@@ -2,6 +2,17 @@
 #define FSM_H
 
 #include "rpi_comms.h"
+#include "stepper.h"
+#include "xmc_ccu4.h"
+#include "cycfg_pins.h"
+
+#define ADVANCE_STEP_MARGIN 10
+#define MAX_PLAYERS 16
+
+// turret speeds in steps/s (200 steps/rev, so 1 step/s = 1.8 deg/s); starting points, tune on hardware
+#define SCAN_SPEED    80U  // no target: searching (about the old blocking loop's rate)
+#define ADVANCE_SPEED 40U  // moving past a player or bystander
+#define TRACK_SPEEDS  {8U, 20U, 40U, 80U}  // turning toward a face, for Pi speed levels 0 (slowest) to 3
 
 // states
 typedef enum {
@@ -18,10 +29,14 @@ typedef enum {
 // and pass by pointer
 typedef struct {
     rpi_inp_t from_rpi;
+    bool rpi_rd_valid;
     rpi_out_t to_rpi;
 
-    float pan_angle;
-    float player_angles[8]; // is this how we want to store players?
+    stepper turret;
+
+    int64_t start_step_pos;
+    int64_t advance_start;
+    int64_t player_angles[MAX_PLAYERS]; // is this how we want to store players? yes probs
     int num_players;
 
     bool start_scan;
@@ -38,6 +53,8 @@ state_t state_advance_run(fsm_ctxt_t *ctxt);
 state_t state_done_run(fsm_ctxt_t *ctxt);
 
 void fsm_step(fsm_ctxt_t *ctxt);
+
+void context_init(fsm_ctxt_t *ctxt);
 
 
 #endif

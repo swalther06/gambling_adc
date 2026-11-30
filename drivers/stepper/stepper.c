@@ -55,6 +55,8 @@ static const XMC_GPIO_CONFIG_t stpr_gpio_config_high = {XMC_GPIO_MODE_OUTPUT_PUS
 
 //direction pin set to medium strength, push/pull, output 0
 static void stepper_init_direction(stepper *const uniqueStepper){
+    XMC_GPIO_Init(uniqueStepper->DIRPORT, uniqueStepper->DIRPIN, &stpr_gpio_config_high);
+    uniqueStepper->direction = DIRECTION_CCW; // DIR pin high = ccw
     XMC_GPIO_Init(uniqueStepper->dirport, uniqueStepper->dirpin, &stpr_gpio_config_low);
     uniqueStepper->direction = STEPPER_DIR_FWD; 
 }
@@ -69,6 +71,12 @@ static void stepper_init_sleep(stepper *const uniqueStepper){
     XMC_GPIO_Init(uniqueStepper->sleepport, uniqueStepper->sleeppin, &stpr_gpio_config_high);
 }
 
+//enables the Cortex-M4 cycle counter (DWT->CYCCNT), used to time steps without blocking
+static void stepper_init_timebase(void){
+    CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
+    DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
+}
+
 void stepper_init(stepper *const uniqueStepper){
     //initialize direction 
     stepper_init_direction(uniqueStepper); 
@@ -76,6 +84,14 @@ void stepper_init(stepper *const uniqueStepper){
     //initialize step 
     stepper_init_step(uniqueStepper); 
 
+    //intalize sleep
+    stepper_init_sleep(uniqueStepper);
+
+    //initialize non-blocking motion (stopped)
+    stepper_init_timebase();
+    uniqueStepper->run_dir = DIRECTION_STOP;
+    uniqueStepper->step_interval = 0;
+    uniqueStepper->last_step = DWT->CYCCNT;
     //initialize sleep
     stepper_init_sleep(uniqueStepper); 
 

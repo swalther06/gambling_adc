@@ -56,15 +56,28 @@ int main(void)
     }
 
     fsm_ctxt_t ctxt = {0};
-    ctxt.start_scan = 1;
-    volatile int valid_read;
+    context_init(&ctxt);
+    XMC_Delay(500);
+
+    // send status to the Pi every 10 ms rather than every loop, so its receive buffer doesn't fill up
+    const uint32_t tx_interval = SystemCoreClock / 100U;
+    uint32_t last_tx = DWT->CYCCNT;
+
     for (;;)
     {
-        valid_read = read_rpi(&ctxt.from_rpi);
+        ctxt.rpi_rd_valid = read_rpi(&ctxt.from_rpi);
         fsm_step(&ctxt);
-        write_rpi(&ctxt.to_rpi);
+        stepper_update(&ctxt.turret); // issues steps; the loop must never block for long
 
+        uint32_t now = DWT->CYCCNT;
+        if ((uint32_t)(now - last_tx) >= tx_interval) {
+            last_tx = now;
+            write_rpi(&ctxt.to_rpi);
+        }
     }
+
+
+    
 }
 
 /* [] END OF FILE */

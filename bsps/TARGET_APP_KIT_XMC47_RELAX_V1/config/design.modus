@@ -3,6 +3,11 @@
     <Devices>
         <Device mpn="XMC4700-F144x2048">
             <BlockConfig>
+                <Block location="ioss[0].port[1].pin[1]">
+                    <Aliases>
+                        <Alias value="STEP"/>
+                    </Aliases>
+                </Block>
                 <Block location="ioss[0].port[1].pin[6]">
                     <Aliases>
                         <Alias value="CYBSP_MMC_DAT1"/>
@@ -11,6 +16,16 @@
                 <Block location="ioss[0].port[1].pin[7]">
                     <Aliases>
                         <Alias value="CYBSP_MMC_DAT2"/>
+                    </Aliases>
+                </Block>
+                <Block location="ioss[0].port[1].pin[8]">
+                    <Aliases>
+                        <Alias value="DIR"/>
+                    </Aliases>
+                </Block>
+                <Block location="ioss[0].port[1].pin[9]">
+                    <Aliases>
+                        <Alias value="SLEEP"/>
                     </Aliases>
                 </Block>
                 <Block location="ioss[0].port[1].pin[12]">
