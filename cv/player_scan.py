@@ -13,6 +13,10 @@ SCREEN_CENTER = WIDTH/2
 CENTER_MARGIN = 0.05
 CONFIRM_MARGIN = 0.20
 
+# distance of the face from screen center (fraction of frame width) at which
+# the turn speed steps up to level 1, 2 and 3; below the first it's level 0 (slowest)
+SPEED_THRESHOLDS = (0.10, 0.20, 0.35)
+
 FRAMES_HELD_THRESH = 15
 CONFIRM_TIMEOUT = 3 # seconds
 
@@ -31,7 +35,7 @@ state = State.IDLE
 def next_target(faces, direction):
     # clockwise, so faces should be right of center
     aheads = []
-    if direction == 1: 
+    if direction == comms.DIRECTION_CW:
         aheads = [i.keypoints[2].x - 0.5 if i.keypoints[2].x > 0.5 else 1 for i in faces]
         
     # otherwise counterclockwise, so faces should be left of center
@@ -52,13 +56,18 @@ def next_target(faces, direction):
 
 def find_target(faces, target_x):
     deltas = [abs(i.keypoints[2].x - target_x) for i in faces]
-    
+
     if not deltas:
         return None
-    
+
     i = deltas.index(min(deltas))
     return faces[i]
-    
+
+
+# turn speed level (0-3) for a face this far from screen center
+def speed_level(offset):
+    return sum(1 for t in SPEED_THRESHOLDS if offset >= t)
+
 
 
 # camera config
@@ -121,9 +130,8 @@ with FaceDetector.create_from_options(fd_options) as fd, GestureRecognizer.creat
         direction, reset = link.uart_read_inputs()
 
         #set outputs low at start of loop
-        right = 0
-        left = 0
-        center = 0
+        move = comms.MOVE_NONE
+        speed = 0
         player = 0
         skip = 0
         
@@ -131,10 +139,10 @@ with FaceDetector.create_from_options(fd_options) as fd, GestureRecognizer.creat
         frame = cam.capture_array()
         rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
         
-        # use mediapipe to extract an array of face and hand keypoints
+        # use mediapipe to extract an array of face keypoints
+        # (gesture recognition only runs in CONFIRM, to keep the frame rate up)
         mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb)
         timestamp_ms = int((time.monotonic() - start) * 1000)
-        gr_result = gr.recognize_for_video(mp_image, timestamp_ms)
         fd_result = fd.detect_for_video(mp_image, timestamp_ms)
         
         
@@ -184,17 +192,20 @@ with FaceDetector.create_from_options(fd_options) as fd, GestureRecognizer.creat
                     person_center = target_face.keypoints[2].x
                     closest_person_x = person_center
                         
-                    # tell MCU what direction to turn to center output
-                    if person_center < 0.5 - CENTER_MARGIN:
-                        left = 1
-                        
-                    elif person_center > 0.5 + CENTER_MARGIN:
-                        right = 1
-                        
+                    # tell MCU which way to turn, faster the farther off center
+                    offset = person_center - 0.5
+                    if offset < -CENTER_MARGIN:
+                        move = comms.MOVE_LEFT
+                        speed = speed_level(-offset)
+
+                    elif offset > CENTER_MARGIN:
+                        move = comms.MOVE_RIGHT
+                        speed = speed_level(offset)
+
                     else:
                         # start timer for authentication
                         confirm_start = time.monotonic()
-                        center = 1
+                        move = comms.MOVE_CENTER
                         frames_w_target_centered += 1
                 
                     if frames_w_target_centered > FRAMES_HELD_THRESH:
@@ -204,8 +215,9 @@ with FaceDetector.create_from_options(fd_options) as fd, GestureRecognizer.creat
             # scan for nearby thumbs, and if a thumb is held for long enough then they're a player
             # otherwise if the timer runs past a set time then they're not a player
             case State.CONFIRM:
-                center = 1
+                move = comms.MOVE_CENTER
                 # scan for thumbs
+                gr_result = gr.recognize_for_video(mp_image, timestamp_ms)
                 for gesture, hand in zip(gr_result.gestures, gr_result.hand_landmarks):
                     if gesture and gesture[0].category_name == "Thumb_Up":
                         thumb = hand[4]
@@ -238,11 +250,11 @@ with FaceDetector.create_from_options(fd_options) as fd, GestureRecognizer.creat
                 
         
         # send output
-        link.uart_send_status(player, skip, left, right, center)
-        
-        
+        link.uart_send_status(player, skip, move, speed)
+
+
         # print screen
-        cv2.putText(frame, f"state: {state}   status:{person_type}    reset:{reset}    dir:{direction}", (10, 25),
+        cv2.putText(frame, f"state: {state}   status:{person_type}    reset:{reset}    dir:{direction}    move:{move} speed:{speed}", (10, 25),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 255, 255), 2)
         cv2.imshow("center your face", frame)
         

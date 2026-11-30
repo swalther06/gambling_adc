@@ -6,14 +6,17 @@ bool read_rpi(rpi_inp_t* inp) {
     while (!XMC_USIC_CH_RXFIFO_IsEmpty(RPI_UART_HW)) {
         volatile uint8_t data = (uint8_t)XMC_UART_CH_GetReceivedData(RPI_UART_HW);
 
-        if ((data & 0xE0) != SYNC) // invalid data sent
+        if ((data & RPI_IN_SYNC_MASK) != RPI_IN_SYNC) // invalid data sent
             continue;
 
-        inp->player = (data >> 4) & 1;
-        inp->skip = (data >> 3) & 1;
-        inp->left = (data >> 2) & 1;
-        inp->right = (data >> 1) & 1;
-        inp->center = data & 1;
+        uint8_t move = (data >> 2) & 0x3;
+
+        inp->player = (data >> 5) & 1;
+        inp->skip = (data >> 4) & 1;
+        inp->left = (move == RPI_MOVE_LEFT);
+        inp->right = (move == RPI_MOVE_RIGHT);
+        inp->center = (move == RPI_MOVE_CENTER);
+        inp->speed = data & 0x3;
         valid = true;
     }
 
@@ -21,6 +24,7 @@ bool read_rpi(rpi_inp_t* inp) {
 }
 
 void write_rpi(rpi_out_t* out) {
-    volatile uint8_t data = SYNC | out->dir << 1 | out->reset;
+    uint8_t dir_bit = (out->dir == DIRECTION_CW) ? 1 : 0;
+    volatile uint8_t data = SYNC | dir_bit << 1 | out->reset;
     XMC_UART_CH_Transmit(RPI_UART_HW, data);
 }
