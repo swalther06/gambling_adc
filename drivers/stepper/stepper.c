@@ -1,19 +1,49 @@
 #include "stepper.h"
 #include "xmc_common.h"
+#include "xmc_gpio.h"
+#include <stdint.h>
 
-// STEP pulse width; must be at least the driver's minimum (A4988: 1 us, DRV8825: 1.9 us)
-#define STEP_PULSE_US 5U
+//stepper struct
+//defines GPIO pins for DIRECTION, STEP, SLEEP pins on driver and stepper total steps and gear ratio
+//maintains last set direction and  global position of stepper in steps (not in degrees)
+struct stepper{
+    XMC_GPIO_PORT_t *dirport; 
+    uint8_t dirpin; 
+    XMC_GPIO_PORT_t *stepport; 
+    uint8_t steppin; 
+    XMC_GPIO_PORT_t *sleepport; 
+    uint8_t sleeppin; 
+    
+    uint16_t total_steps;
+    float gear_ratio; 
 
+    StepperDirection direction; 
+    int64_t position;
+};
 
-//factory function to create stepper object and return by value
-//position starts at 0; stepper_init sets the direction
-stepper stepper_factory(XMC_GPIO_PORT_t *const dirport, const uint8_t dirpin,
-                                   XMC_GPIO_PORT_t *const stepport, const uint8_t steppin,
-                                   XMC_GPIO_PORT_t *const sleepport, const uint8_t sleeppin){
-    stepper instance = {.DIRPORT = dirport, .DIRPIN = dirpin,
-                        .STEPPORT = stepport, .STEPPIN = steppin,
-                        .SLEEPPORT = sleepport, .SLEEPPIN = sleeppin};
-    return instance; // all other fields (direction, position, run state) start at 0
+enum{STEPPERS_CAPACITY = 5}; //global arrays size determined at build time thus must be compile time constant instead of varaible
+static stepper steppers[STEPPERS_CAPACITY]; //array to hold stepper object created by factory fcn
+static uint8_t steppers_count = 0; //count tracker 
+
+//factory function to create stepper object and return by pointer
+//position set to 0 and direction set to forward by default 
+stepper *stepper_factory(XMC_GPIO_PORT_t *const dirport, const uint8_t dirpin,
+                         XMC_GPIO_PORT_t *const stepport, const uint8_t steppin,
+                         XMC_GPIO_PORT_t *const sleepport, const uint8_t sleeppin,
+                         const uint16_t total_steps, const float gear_ratio){
+
+    stepper instance = {dirport, dirpin, 
+                        stepport, steppin,
+                        sleepport, sleeppin,
+                        total_steps, gear_ratio,
+                        STEPPER_DIR_FWD, 0};
+
+    if(gear_ratio <= 0){return NULL;}
+    if(total_steps <= 0){return NULL;}
+
+    if (steppers_count >= STEPPERS_CAPACITY){return NULL;} //return NULL if steppers array is full
+    steppers[steppers_count++] = instance; //copy the local copy into steppers
+    return &steppers[steppers_count-1]; //return address of non-local copy 
 }
 
 
@@ -27,16 +57,18 @@ static const XMC_GPIO_CONFIG_t stpr_gpio_config_high = {XMC_GPIO_MODE_OUTPUT_PUS
 static void stepper_init_direction(stepper *const uniqueStepper){
     XMC_GPIO_Init(uniqueStepper->DIRPORT, uniqueStepper->DIRPIN, &stpr_gpio_config_high);
     uniqueStepper->direction = DIRECTION_CCW; // DIR pin high = ccw
+    XMC_GPIO_Init(uniqueStepper->dirport, uniqueStepper->dirpin, &stpr_gpio_config_low);
+    uniqueStepper->direction = STEPPER_DIR_FWD; 
 }
 
 //step pin set to medium strength, push/pull, output 0
 static void stepper_init_step(stepper *const uniqueStepper){
-    XMC_GPIO_Init(uniqueStepper->STEPPORT, uniqueStepper->STEPPIN, &stpr_gpio_config_low);
+    XMC_GPIO_Init(uniqueStepper->stepport, uniqueStepper->steppin, &stpr_gpio_config_low);
 }
 
 //sleep pin set to medium strength, push/pull, output 1
 static void stepper_init_sleep(stepper *const uniqueStepper){
-    XMC_GPIO_Init(uniqueStepper->SLEEPPORT, uniqueStepper->SLEEPPIN, &stpr_gpio_config_high);
+    XMC_GPIO_Init(uniqueStepper->sleepport, uniqueStepper->sleeppin, &stpr_gpio_config_high);
 }
 
 //enables the Cortex-M4 cycle counter (DWT->CYCCNT), used to time steps without blocking
@@ -46,11 +78,11 @@ static void stepper_init_timebase(void){
 }
 
 void stepper_init(stepper *const uniqueStepper){
-    //initalize direction
-    stepper_init_direction(uniqueStepper);
+    //initialize direction 
+    stepper_init_direction(uniqueStepper); 
 
-    //intalize step
-    stepper_init_step(uniqueStepper);
+    //initialize step 
+    stepper_init_step(uniqueStepper); 
 
     //intalize sleep
     stepper_init_sleep(uniqueStepper);
@@ -60,99 +92,93 @@ void stepper_init(stepper *const uniqueStepper){
     uniqueStepper->run_dir = DIRECTION_STOP;
     uniqueStepper->step_interval = 0;
     uniqueStepper->last_step = DWT->CYCCNT;
+    //initialize sleep
+    stepper_init_sleep(uniqueStepper); 
 
     uniqueStepper->position = 0;
-}
 
-void stepper_set_dir_ccw(stepper *const uniqueStepper){
-    XMC_GPIO_SetOutputHigh(uniqueStepper->DIRPORT, uniqueStepper->DIRPIN);
-    uniqueStepper->direction = DIRECTION_CCW;
-    for(volatile int i = 0; i < 500; ++i){} //buffer to allow driver to register direction
-}
+    XMC_Delay(2u);//delay for driver to wake after turned on with sleep pin
 
-void stepper_set_dir_cw(stepper *const uniqueStepper){
-    XMC_GPIO_SetOutputLow(uniqueStepper->DIRPORT, uniqueStepper->DIRPIN);
-    uniqueStepper->direction = DIRECTION_CW;
-    for(volatile int i = 0; i < 500; ++i){} //buffer to allow driver to register direction 
-}
-
-void stepper_increment(stepper *const uniqueStepper){
-    XMC_GPIO_SetOutputLow(uniqueStepper->STEPPORT, uniqueStepper->STEPPIN); 
-    for(volatile int i = 0; i < 500; ++i){} //buffer to allow driver to process
-    XMC_GPIO_SetOutputHigh(uniqueStepper->STEPPORT, uniqueStepper->STEPPIN); 
-    for(volatile int i = 0; i < 500; ++i){} //buffer to allow driver to process
-    XMC_GPIO_SetOutputLow(uniqueStepper->STEPPORT, uniqueStepper->STEPPIN); 
-    for(volatile int i = 0; i < 30000; ++i){} //buffer to allow motor to physically move. MUST TUNE AS WEIGHT INCREASES
-    uniqueStepper->position += uniqueStepper->direction;
-}
-
-void stepper_reposition(int64_t wanted_pos, stepper *const uniqueStepper){
-    (wanted_pos > uniqueStepper->position)? stepper_set_dir_cw(uniqueStepper):stepper_set_dir_ccw(uniqueStepper);
-    while(wanted_pos != uniqueStepper->position){stepper_increment(uniqueStepper);}
 }
 
 
-void stepper_revolution(direction_t direction, stepper *const uniqueStepper){
-    assert(direction == DIRECTION_CW || direction == DIRECTION_CCW);
-    stepper_reposition(uniqueStepper->position + (int64_t)direction * REVOLUTION_STEPS, uniqueStepper);
+StepperDirection stepper_get_direction(const stepper *const uniqueStepper){
+    return uniqueStepper->direction;
 }
 
-
-void stepper_rot_ccw(stepper *const uniqueStepper) {
-    if (uniqueStepper->direction != DIRECTION_CCW)
-        stepper_set_dir_ccw(uniqueStepper);
-    stepper_increment(uniqueStepper);
-}
-
-
-void stepper_rot_cw(stepper *const uniqueStepper) {
-    if (uniqueStepper->direction != DIRECTION_CW)
-        stepper_set_dir_cw(uniqueStepper);
-    stepper_increment(uniqueStepper);
-}
-
-
-int64_t stepper_get_pos(stepper *const uniqueStepper) {
+int64_t stepper_get_position_steps(const stepper *const uniqueStepper){
     return uniqueStepper->position;
 }
 
+int64_t stepper_get_position_degrees(const stepper *const uniqueStepper){
+    if(uniqueStepper->position >=0){
+        return (int64_t)(uniqueStepper->position * 360 / (float)uniqueStepper->total_steps / uniqueStepper->gear_ratio + 0.5f); //steps converted to degrees (nearest int)
+    }
+    else{
+        return (int64_t)(uniqueStepper->position * 360 / (float)uniqueStepper->total_steps / uniqueStepper->gear_ratio - 0.5f); //steps converted to degrees (nearest int)
+    }
+}
 
-void stepper_run(stepper *const uniqueStepper, direction_t dir, uint32_t steps_per_sec) {
-    if (dir == DIRECTION_STOP || steps_per_sec == 0) {
-        uniqueStepper->run_dir = DIRECTION_STOP;
-        return;
+
+//sets direction to FWD or REV
+static void stepper_set_dir(stepper *const uniqueStepper, const StepperDirection dir){
+   
+    if(dir == STEPPER_DIR_FWD){
+        XMC_GPIO_SetOutputLow(uniqueStepper->dirport, uniqueStepper->dirpin); 
+        uniqueStepper->direction = STEPPER_DIR_FWD; 
+    }
+    else{
+        XMC_GPIO_SetOutputHigh(uniqueStepper->dirport, uniqueStepper->dirpin);
+        uniqueStepper->direction = STEPPER_DIR_REV;
     }
 
-    if (dir == DIRECTION_CW && uniqueStepper->direction != DIRECTION_CW)
-        stepper_set_dir_cw(uniqueStepper);
-    else if (dir == DIRECTION_CCW && uniqueStepper->direction != DIRECTION_CCW)
-        stepper_set_dir_ccw(uniqueStepper);
-
-    uniqueStepper->run_dir = uniqueStepper->direction;
-    uniqueStepper->step_interval = SystemCoreClock / steps_per_sec;
+    XMC_DelayUs(2); //buffer to allow driver to register direction
 }
 
-
-void stepper_stop(stepper *const uniqueStepper) {
-    uniqueStepper->run_dir = DIRECTION_STOP;
+//increments stepper motor with increment_delay as the delay in milliseconds between each step
+//the delay allows motor shaft to physically move before attempting to step again
+//this delay must be tuned as weight increases 
+static void stepper_increment(stepper *const uniqueStepper, const uint32_t increment_delay){
+    XMC_GPIO_SetOutputLow(uniqueStepper->stepport, uniqueStepper->steppin); 
+    XMC_DelayUs(2); //buffer to allow driver to process
+    XMC_GPIO_SetOutputHigh(uniqueStepper->stepport, uniqueStepper->steppin); 
+    XMC_DelayUs(2); //buffer to allow driver to process
+    XMC_GPIO_SetOutputLow(uniqueStepper->stepport, uniqueStepper->steppin); 
+    XMC_Delay(increment_delay); 
+    (uniqueStepper->direction == STEPPER_DIR_FWD)? ++(uniqueStepper->position) : --(uniqueStepper->position);
 }
 
-
-void stepper_update(stepper *const uniqueStepper) {
-    if (uniqueStepper->run_dir == DIRECTION_STOP)
-        return;
-
-    // unsigned subtraction handles the counter wrapping (every ~30 s at 144 MHz)
-    uint32_t now = DWT->CYCCNT;
-    if ((uint32_t)(now - uniqueStepper->last_step) < uniqueStepper->step_interval)
-        return;
-
-    uniqueStepper->last_step = now;
-    XMC_GPIO_SetOutputHigh(uniqueStepper->STEPPORT, uniqueStepper->STEPPIN);
-    XMC_DelayUs(STEP_PULSE_US);
-    XMC_GPIO_SetOutputLow(uniqueStepper->STEPPORT, uniqueStepper->STEPPIN);
-    uniqueStepper->position += uniqueStepper->run_dir;
+//used for moving to a certian step. all units in steps 
+static void stepper_reposition_steps(stepper *const uniqueStepper, const int64_t wanted_pos_step, const uint32_t delay){
+    (wanted_pos_step > uniqueStepper->position)? stepper_set_dir(uniqueStepper, STEPPER_DIR_FWD):stepper_set_dir(uniqueStepper,STEPPER_DIR_REV);
+    while(wanted_pos_step != uniqueStepper->position){stepper_increment(uniqueStepper, delay);}
 }
 
+void stepper_reposition(stepper *const uniqueStepper, const int64_t wanted_pos, const uint32_t delay){
+    //convert degress to position 
+    int64_t wanted_pos_step;
+    if(wanted_pos >=0){
+        wanted_pos_step = (int64_t)(wanted_pos * uniqueStepper->gear_ratio / 360 * uniqueStepper->total_steps + 0.5f);  
+    }
+    else{
+        wanted_pos_step = (int64_t)(wanted_pos * uniqueStepper->gear_ratio / 360 * uniqueStepper->total_steps - 0.5f);  
+    }
+
+    stepper_reposition_steps(uniqueStepper, wanted_pos_step, delay);
+}
+
+void stepper_revolution(stepper *const uniqueStepper, const StepperDirection dir, const uint32_t delay){
+    int64_t revolution_steps = (int64_t)(uniqueStepper->total_steps * uniqueStepper->gear_ratio + 0.5f);
+    if(dir == STEPPER_DIR_FWD){
+        stepper_reposition_steps(uniqueStepper, 
+                                 uniqueStepper->position + revolution_steps, 
+                                 delay);
+    }
+    else{
+        stepper_reposition_steps(uniqueStepper, 
+                                 uniqueStepper->position - revolution_steps, 
+                                 delay);
+    }
+}
 
 

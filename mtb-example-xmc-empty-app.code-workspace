@@ -26,6 +26,7 @@
         "cortex-debug.JLinkGDBServerPath.linux": "C:/Program Files/SEGGER/JLink_V972/JLinkGDBServerCL.exe",
         "C_Cpp.intelliSenseEngine": "disabled",
         "clangd.detectExtensionConflicts": false,
+        "cortex-debug.variableUseNaturalFormat": false
     },
     "extensions": {
         "recommendations": [ "marus25.cortex-debug", "infineonag.modustoolbox-for-vscode", "dan-c-underwood.arm" ]
