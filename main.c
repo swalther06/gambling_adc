@@ -39,6 +39,10 @@
 
 #include "cybsp.h"
 #include "cy_utils.h"
+#include "xmc_uart.h"
+
+#include "fsm.h"
+#include "SEGGER_RTT.h"
 
 int main(void)
 {
@@ -51,8 +55,15 @@ int main(void)
         CY_ASSERT(0);
     }
 
+    fsm_ctxt_t ctxt = {0};
+    ctxt.start_scan = 1;
+    volatile int valid_read;
     for (;;)
     {
+        valid_read = read_rpi(&ctxt.from_rpi);
+        fsm_step(&ctxt);
+        write_rpi(&ctxt.to_rpi);
+
     }
 }
 
