@@ -6,10 +6,15 @@
 #include "xmc_ccu4.h"
 #include "cycfg_pins.h"
 
+// turret stepper: motor steps per revolution, and gearbox ratio (ratio:1, so 1.0f = direct drive)
+#define TURRET_MOTOR_STEPS 200U
+#define TURRET_GEAR_RATIO  1.0f
+
 #define ADVANCE_STEP_MARGIN 10
 #define MAX_PLAYERS 16
 
-// turret speeds in steps/s (200 steps/rev, so 1 step/s = 1.8 deg/s); starting points, tune on hardware
+// turret speeds in motor steps/s (200 steps/rev, so 1 step/s = 1.8 deg/s at the motor,
+// divided by TURRET_GEAR_RATIO at the turret); starting points, tune on hardware
 #define SCAN_SPEED    80U  // no target: searching (about the old blocking loop's rate)
 #define ADVANCE_SPEED 40U  // moving past a player or bystander
 #define TRACK_SPEEDS  {8U, 20U, 40U, 80U}  // turning toward a face, for Pi speed levels 0 (slowest) to 3
@@ -32,7 +37,7 @@ typedef struct {
     bool rpi_rd_valid;
     rpi_out_t to_rpi;
 
-    stepper turret;
+    stepper *turret; // opaque handle from stepper_factory
 
     int64_t start_step_pos;
     int64_t advance_start;
