@@ -13,6 +13,7 @@ void NHD_LCD_SetCursor(uint8_t row, uint8_t col);
 void NHD_LCD_SetBacklight(uint8_t brightness); // 1 (off) to 8 (full)
 void NHD_LCD_SetContrast(uint8_t contrast);      // 1 to 50 (default 40)
 void NHD_LCD_Print(const char *str);
+void NHD_LCD_PrintWrapped(const char *str); // from the top-left, word-wrapped over the 4x20 display
 void NHD_LCD_PutChar(char c);
 void NHD_LCD_PrintUint8(uint8_t num);
 void NHD_LCD_PutByte(uint8_t byte);

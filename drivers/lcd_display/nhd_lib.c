@@ -73,6 +73,47 @@ void NHD_LCD_Print(const char *str)
     }
 }
 
+#define NHD_LCD_ROWS 4
+#define NHD_LCD_COLS 20
+
+/* Prints from the top-left, moving whole words to the next row when they don't fit.
+   Words longer than a row are split; text past the last row is dropped. */
+void NHD_LCD_PrintWrapped(const char *str)
+{
+    uint8_t row = 0, col = 0;
+    NHD_LCD_SetCursor(0, 0);
+
+    while (*str) {
+        if (*str == ' ') { /* spaces between words; dropped at the start or end of a row */
+            if (col > 0 && col < NHD_LCD_COLS) {
+                send_byte(' ');
+                ++col;
+            }
+            ++str;
+            continue;
+        }
+
+        uint8_t len = 0;
+        while (str[len] && str[len] != ' ') ++len;
+
+        if (col > 0 && col + len > NHD_LCD_COLS) { /* word doesn't fit: next row */
+            if (++row >= NHD_LCD_ROWS) return;
+            col = 0;
+            NHD_LCD_SetCursor(row, 0);
+        }
+
+        while (len--) {
+            if (col == NHD_LCD_COLS) { /* word longer than a row */
+                if (++row >= NHD_LCD_ROWS) return;
+                col = 0;
+                NHD_LCD_SetCursor(row, 0);
+            }
+            send_byte((uint8_t)*str++);
+            ++col;
+        }
+    }
+}
+
 void NHD_LCD_PutChar(char c)
 {
     send_byte((uint8_t)c);
