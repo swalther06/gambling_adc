@@ -67,7 +67,7 @@ int main(void)
     {
         ctxt.rpi_rd_valid = read_rpi(&ctxt.from_rpi);
         fsm_step(&ctxt);
-        stepper_update(&ctxt.turret); // issues steps; the loop must never block for long
+        stepper_update(ctxt.turret); // issues steps; the loop must never block for long
 
         uint32_t now = DWT->CYCCNT;
         if ((uint32_t)(now - last_tx) >= tx_interval) {

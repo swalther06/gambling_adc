@@ -152,3 +152,9 @@ RTT
 
 .mtbqueryapi
 mtb-example-xmc-empty-app.code-workspace
+
+# device configurator lock file (machine-specific; a stale one stops the build)
+*.modus.lock
+
+# ninja build log (rewritten on every build)
+.ninja_log

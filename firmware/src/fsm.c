@@ -1,100 +1,356 @@
 #include "fsm.h"
 #include "rpi_comms.h"
+#include "nhd_lib.h"
+#include "buttons.h"
+#include "xmc_common.h"
 #include "SEGGER_RTT.h"
-#include "xmc_scu.h"
+#include "cy_utils.h"
+
+// fsm_step runs one state per main loop pass.
+// The scan states (STATE_SCAN_*) return right away every pass, so main keeps calling
+// stepper_update and the turret moves. The other states wait on buttons and block;
+// the turret is stopped while they run.
 
 static const uint32_t track_speed[4] = TRACK_SPEEDS;
 
-state_t state_idle_run(fsm_ctxt_t *ctxt) {
-    if (ctxt->start_scan) {
-        ctxt->start_scan = 0;
-        ctxt->to_rpi.reset = false;
-        return STATE_FOLLOW;
+
+state_t state_config_run(fsm_ctxt_t *ctxt) {
+    NHD_LCD_Init();
+    NHD_LCD_Print("Select Game:");
+    NHD_LCD_SetCursor(1,0);
+    NHD_LCD_PutByte(0x7E);
+    NHD_LCD_Print("Texas Hold'em");
+    NHD_LCD_SetCursor(2,0);
+    NHD_LCD_Print(" Euchre");
+
+    while(1){
+        buttons_t b = buttons_read();
+        if(b.up_pressed){
+            if(!ctxt->is_holdem){
+                NHD_LCD_SetCursor(1,0);
+                NHD_LCD_PutByte(0x7E);
+                NHD_LCD_SetCursor(2,0);
+                NHD_LCD_PutChar(' ');
+                ctxt->is_holdem = true;
+            }
+        }
+
+        if(b.middle_pressed){
+            break;
+        }
+
+        if(b.down_pressed){
+            if(ctxt->is_holdem){
+                NHD_LCD_SetCursor(1,0);
+                NHD_LCD_PutChar(' ');
+                NHD_LCD_SetCursor(2,0);
+                NHD_LCD_PutByte(0x7E);
+                ctxt->is_holdem = false;
+            }
+        }
     }
 
-    ctxt->start_step_pos = stepper_get_pos(&ctxt->turret);
-    return STATE_IDLE;
+    NHD_LCD_Clear();
+    NHD_LCD_Print("Select # of Players:");
+    NHD_LCD_SetCursor(1,1);
+    NHD_LCD_PrintUint8(ctxt->num_players);
 
+    while(1){
+        buttons_t b = buttons_read();
+        if(b.up_pressed){
+            if(ctxt->is_holdem && ctxt->num_players < MAX_HOLDEM_PLAYERS) ++(ctxt->num_players);
+            //else it will be euchre, always print 4, that how many people play euchre
+            NHD_LCD_SetCursor(1,1);
+            NHD_LCD_PrintUint8(ctxt->num_players);
+        }
 
+        if(b.middle_pressed){
+            break;
+        }
+
+        if(b.down_pressed){
+            //!maybe add wrap around to 22?
+            if(ctxt->is_holdem && ctxt->num_players > MIN_HOLDEM_PLAYERS) --(ctxt->num_players); //cant wrap around to 255 players
+            //else it will be euchre, always print 4, that how many people play euchre
+            NHD_LCD_SetCursor(1,1);
+            NHD_LCD_PrintUint8(ctxt->num_players);
+        }
+    }
+    return STATE_SCAN_IDLE;
 }
 
 
-state_t state_follow_run(fsm_ctxt_t *ctxt) {
-    int64_t step_pos = stepper_get_pos(&ctxt->turret);
-    int64_t steps_turned = step_pos - ctxt->start_step_pos;
+// start of a scan: entered once, from STATE_CONFIG
+state_t state_scan_idle_run(fsm_ctxt_t *ctxt) {
+    NHD_LCD_Clear();
+    NHD_LCD_Print("Scanning players...");
 
-    if (steps_turned >= REVOLUTION_STEPS || steps_turned <= -REVOLUTION_STEPS) {// full rotation
-        stepper_stop(&ctxt->turret);
+    ctxt->players_found = 0;
+    ctxt->start_step_pos = stepper_get_position_steps(ctxt->turret);
+    ctxt->to_rpi.reset = false; // let the Pi start searching
+    return STATE_SCAN_FOLLOW;
+}
+
+
+state_t state_scan_follow_run(fsm_ctxt_t *ctxt) {
+    int64_t step_pos = stepper_get_position_steps(ctxt->turret);
+    int64_t steps_turned = step_pos - ctxt->start_step_pos;
+    int64_t rev_steps = stepper_get_revolution_steps(ctxt->turret); // gearbox adjusted
+
+    if (steps_turned >= rev_steps || steps_turned <= -rev_steps) {// full rotation: scan done
+        stepper_stop(ctxt->turret);
         ctxt->start_step_pos = step_pos;
         ctxt->to_rpi.reset = true;
-        return STATE_DONE;
+        write_rpi(&ctxt->to_rpi); // send reset now: the next states block, so main won't send it
+        return STATE_READY;
     }
 
     // between Pi messages the stepper keeps doing what the last message asked
     if (!ctxt->rpi_rd_valid)
-        return STATE_FOLLOW;
+        return STATE_SCAN_FOLLOW;
 
     const rpi_inp_t *in = &ctxt->from_rpi;
 
     if (in->player || in->skip) {
-        if (in->player && ctxt->num_players < MAX_PLAYERS)
-            ctxt->player_angles[ctxt->num_players++] = step_pos;
+        if (in->player && ctxt->players_found < MAX_PLAYERS)
+            ctxt->player_angles[ctxt->players_found++] = step_pos;
+
         ctxt->advance_start = step_pos;
         ctxt->to_rpi.reset = true;
-        stepper_run(&ctxt->turret, ctxt->to_rpi.dir, ADVANCE_SPEED);
-        return STATE_ADVANCE;
+        stepper_run(ctxt->turret, ctxt->to_rpi.dir, ADVANCE_SPEED);
+        return STATE_SCAN_ADVANCE;
     }
 
     if (in->left)
-        stepper_run(&ctxt->turret, DIRECTION_CCW, track_speed[in->speed & 0x3]);
+        stepper_run(ctxt->turret, DIRECTION_CCW, track_speed[in->speed & 0x3]);
     else if (in->right)
-        stepper_run(&ctxt->turret, DIRECTION_CW, track_speed[in->speed & 0x3]);
+        stepper_run(ctxt->turret, DIRECTION_CW, track_speed[in->speed & 0x3]);
     else if (in->center)
-        stepper_stop(&ctxt->turret);
+        stepper_stop(ctxt->turret);
     else // no target: keep scanning
-        stepper_run(&ctxt->turret, ctxt->to_rpi.dir, SCAN_SPEED);
+        stepper_run(ctxt->turret, ctxt->to_rpi.dir, SCAN_SPEED);
 
-    return STATE_FOLLOW;
+    return STATE_SCAN_FOLLOW;
 }
 
 
-state_t state_advance_run(fsm_ctxt_t *ctxt) {
-    int64_t steps_turned = stepper_get_pos(&ctxt->turret) - ctxt->advance_start;
+state_t state_scan_advance_run(fsm_ctxt_t *ctxt) {
+    int64_t steps_turned = stepper_get_position_steps(ctxt->turret) - ctxt->advance_start;
 
     // still moving past the player/bystander (started when FOLLOW entered this state)
     if (steps_turned < ADVANCE_STEP_MARGIN && steps_turned > -ADVANCE_STEP_MARGIN)
-        return STATE_ADVANCE;
+        return STATE_SCAN_ADVANCE;
 
-    stepper_stop(&ctxt->turret);
+    stepper_stop(ctxt->turret);
 
     // keep reset high until a fresh message shows the Pi has dropped player/skip
     if (!ctxt->rpi_rd_valid || ctxt->from_rpi.player || ctxt->from_rpi.skip)
-        return STATE_ADVANCE;
+        return STATE_SCAN_ADVANCE;
 
     ctxt->to_rpi.reset = false;
-    return STATE_FOLLOW;
+    return STATE_SCAN_FOLLOW;
 }
 
-
-state_t state_done_run(fsm_ctxt_t *ctxt) {
-    stepper_stop(&ctxt->turret);
-    return STATE_DONE;
+state_t state_ready_run(fsm_ctxt_t *ctxt) {
+    // implement logic for the ready state
+    // print "load deck, and press middle button to cont" or something like that
+    NHD_LCD_Clear();
+    NHD_LCD_PrintWrapped("Load deck and press middle button to continue.");
+    while(1){
+        buttons_t b = buttons_read();
+        if(b.middle_pressed){
+            return STATE_DEAL;
+        }
+    }
 }
 
+state_t state_deal_run(fsm_ctxt_t *ctxt) {
+    // if misdeal, go back to STATE_READY
+    // otherwise print "press middle button for flop" and do whats needed for that
+    // also implement running it x times (have menu for chosing deal turn or run x times)
+    NHD_LCD_Clear();
+    NHD_LCD_Print("dealing");
+    XMC_Delay(3000);
+    return STATE_IDLE;
+}
 
+state_t state_idle_run(fsm_ctxt_t *ctxt) {
+    // misdeal button press goes to STATE_DEAL
+    // next hand button goes to STATE_NEXT_HAND
+    // run it x times goes to STATE_DEAL_X_FLOP
+    NHD_LCD_Clear();
+    NHD_LCD_Print("Press up for nxt hnd");
+    NHD_LCD_SetCursor(1,0);
+    NHD_LCD_Print("Press mid to flop");
+    NHD_LCD_SetCursor(2,0);
+    NHD_LCD_Print("Press down to run");
+    NHD_LCD_SetCursor(3,0);
+    NHD_LCD_Print("more than once");
+    while(1){
+        buttons_t b = buttons_read();
+        if(b.up_pressed){
+            if(ctxt->is_holdem){
+                return STATE_NEXT_HAND; //eject if misdeal
+            }
+        }
 
+        if(b.middle_pressed){
+            if(ctxt->is_holdem){
+                return STATE_FLOP;
+            }
+        }
+
+        if(b.down_pressed){
+            if(ctxt->is_holdem){
+                return STATE_DEAL_X_FLOP;
+            }
+        }
+    }
+}
+
+state_t state_next_hand_run(fsm_ctxt_t *ctxt) {
+    // increment dealer index
+    // proceed to STATE_EJECT_DECK
+    NHD_LCD_Clear();
+    NHD_LCD_Print("in next hand state");
+    XMC_Delay(3000);
+    return STATE_EJECT_DECK;
+}
+
+// ! the 6 states below could have logic for misdeals if our thing is bad.
+state_t state_flop_run(fsm_ctxt_t *ctxt) {
+    // deal either turn or deal turn x times
+    // or if next hand button is pressed go to STATE_NEXT_HAND
+    NHD_LCD_Clear();
+    NHD_LCD_Print("Press up for nxt hnd");
+    NHD_LCD_SetCursor(1,0);
+    NHD_LCD_Print("Press middle to turn");
+    NHD_LCD_SetCursor(2,0);
+    NHD_LCD_Print("Press down to turn");
+    NHD_LCD_SetCursor(3,0);
+    NHD_LCD_Print("more than once");
+    while(1){
+        buttons_t b = buttons_read();
+        if(b.up_pressed){
+            if(ctxt->is_holdem){
+                return STATE_NEXT_HAND;
+            }
+        }
+
+        if(b.middle_pressed){
+            if(ctxt->is_holdem){
+                return STATE_TURN;
+            }
+        }
+
+        if(b.down_pressed){
+            if(ctxt->is_holdem){
+                return STATE_DEAL_X_TURN;
+            }
+        }
+    }
+}
+
+state_t state_turn_run(fsm_ctxt_t *ctxt) {
+    //deal rither river or deal river x times
+    // or if next hand button is pressed go to STATE_NEXT_HAND
+    NHD_LCD_Clear();
+    NHD_LCD_Print("Press up for nxt hnd");
+    NHD_LCD_SetCursor(1,0);
+    NHD_LCD_Print("Press mid for river");
+    NHD_LCD_SetCursor(2,0);
+    NHD_LCD_Print("Press down to river");
+    NHD_LCD_SetCursor(3,0);
+    NHD_LCD_Print("more than once");
+    while(1){
+        buttons_t b = buttons_read();
+        if(b.up_pressed){
+            if(ctxt->is_holdem){
+                return STATE_NEXT_HAND;
+            }
+        }
+
+        if(b.middle_pressed){
+            if(ctxt->is_holdem){
+                return STATE_RIVER;
+            }
+        }
+
+        if(b.down_pressed){
+            if(ctxt->is_holdem){
+                return STATE_DEAL_X_RIVER;
+            }
+        }
+    }
+}
+
+state_t state_river_run(fsm_ctxt_t *ctxt) {
+    // go to next hand state on button push
+    NHD_LCD_Clear();
+    NHD_LCD_PrintWrapped("Press up for next hand");
+    while(1){
+        buttons_t b = buttons_read();
+        if(b.up_pressed){
+            if(ctxt->is_holdem){
+                return STATE_NEXT_HAND;
+            }
+        }
+    }
+}
+
+state_t state_deal_x_flop_run(fsm_ctxt_t *ctxt) {
+    // continue button press goes to STATE_DEAL_X_TURN
+    return STATE_DEAL_X_TURN;
+}
+
+state_t state_deal_x_turn_run(fsm_ctxt_t *ctxt) {
+    // continue button press goes to STATE_DEAL_X_RIVER
+    return STATE_DEAL_X_RIVER;
+}
+
+state_t state_deal_x_river_run(fsm_ctxt_t *ctxt) {
+    // continue button press goes to STATE_NEXT_HAND
+    return STATE_NEXT_HAND;
+}
+
+state_t state_eject_deck_run(fsm_ctxt_t *ctxt) {
+    // eject the deck
+    // move to STATE_READY
+    NHD_LCD_Clear();
+    NHD_LCD_PrintWrapped("Take deck out of the holder and press middle to continue");
+    XMC_Delay(3000);
+    while(1){
+        buttons_t b = buttons_read();
+        if(b.middle_pressed){
+            if(ctxt->is_holdem){
+                return STATE_READY;
+            }
+        }
+    }
+}
 
 
 typedef state_t (*state_fn)(fsm_ctxt_t *);
 
 static const state_fn state_table[STATE_COUNT] = {
-    [STATE_IDLE] = state_idle_run,
-    [STATE_FOLLOW] = state_follow_run,
-    [STATE_ADVANCE] = state_advance_run,
-    [STATE_DONE] = state_done_run,
+    [STATE_CONFIG]          = state_config_run,
+    [STATE_SCAN_IDLE]       = state_scan_idle_run,
+    [STATE_SCAN_FOLLOW]     = state_scan_follow_run,
+    [STATE_SCAN_ADVANCE]    = state_scan_advance_run,
+    [STATE_READY]           = state_ready_run,
+    [STATE_DEAL]            = state_deal_run,
+    [STATE_IDLE]            = state_idle_run,
+    [STATE_NEXT_HAND]       = state_next_hand_run,
+    [STATE_FLOP]            = state_flop_run,
+    [STATE_TURN]            = state_turn_run,
+    [STATE_RIVER]           = state_river_run,
+    [STATE_DEAL_X_FLOP]     = state_deal_x_flop_run,
+    [STATE_DEAL_X_TURN]     = state_deal_x_turn_run,
+    [STATE_DEAL_X_RIVER]    = state_deal_x_river_run,
+    [STATE_EJECT_DECK]      = state_eject_deck_run,
 };
 
-static state_t current = STATE_IDLE;
+static state_t current = STATE_CONFIG;
 
 void fsm_step(fsm_ctxt_t *ctxt) {
     current = state_table[current](ctxt);
@@ -102,18 +358,16 @@ void fsm_step(fsm_ctxt_t *ctxt) {
 
 
 void context_init(fsm_ctxt_t *ctxt) {
-    ctxt->turret = stepper_factory(XMC_GPIO_PORT1, 
-                                    0, 
-                                    XMC_GPIO_PORT1, 
-                                    1, 
-                                    XMC_GPIO_PORT1, 
-                                    8);
-    stepper_init(&ctxt->turret);
+    ctxt->is_holdem = true;
+    ctxt->num_players = DEFAULT_NUM_PLAYERS;
+
+    ctxt->turret = stepper_factory(XMC_GPIO_PORT1, 0,   // DIR
+                                   XMC_GPIO_PORT1, 1,   // STEP
+                                   XMC_GPIO_PORT1, 8,   // SLEEP
+                                   TURRET_MOTOR_STEPS, TURRET_GEAR_RATIO);
+    CY_ASSERT(ctxt->turret != NULL); // only fails on bad constants or more than 5 steppers
+    stepper_init(ctxt->turret);
+
     ctxt->to_rpi.dir = DIRECTION_CCW; // scan direction (zero would be DIRECTION_STOP)
-    ctxt->start_scan = 1;
+    ctxt->to_rpi.reset = true;        // Pi holds in IDLE until STATE_SCAN_IDLE starts a scan
 }
-
-
-
-
-

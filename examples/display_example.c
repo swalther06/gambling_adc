@@ -85,10 +85,10 @@ int test(void)
     NHD_LCD_SetCursor(2,0);
     NHD_LCD_Print(" Euchre");
 
-    Buttons b;
+    buttons_t b;
     bool p_up = false, p_mid = false, p_down = false;
     while(1){
-        b = checkForUpdate();
+        b = buttons_read();
         if(b.up_pressed && !p_up){
             p_up = true;
             if(!HOLDEM){
@@ -191,7 +191,7 @@ int test(void)
     NHD_LCD_PrintUint8(NUM_PLAYERS);
 
     while(1){
-        b = checkForUpdate();
+        b = buttons_read();
         if(b.up_pressed && !p_up){
             p_up = true;
             if(HOLDEM && NUM_PLAYERS < 22) ++NUM_PLAYERS; // max number of players on one deck is 22
