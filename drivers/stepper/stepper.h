@@ -48,7 +48,7 @@ stepper *stepper_factory(XMC_GPIO_PORT_t *const dirport, const uint8_t dirpin,
 
 
 //input: specific stepper struct pointer
-//modifies: configures gpio for step, direction, and sleep line. Configures I/O and intializes output. Resets position and stops any motion.
+//modifies: configures gpio for step, direction, and sleep line. Configures I/O and intializes output. Resets position and stops non-blocking motion.
 //returns: nothing
 void stepper_init(stepper *const uniqueStepper);
 
@@ -73,7 +73,8 @@ int64_t stepper_get_position_degrees(const stepper *const uniqueStepper);
 int64_t stepper_get_revolution_steps(const stepper *const uniqueStepper);
 
 
-// Blocking moves. These cancel any non-blocking motion started by stepper_run.
+// Blocking moves. Call stepper_stop first if non-blocking motion (stepper_run) is active,
+// or stepper_update will keep stepping after the move.
 
 //input: stepper pointer, absolute position to move to in degrees (gear box adjusted), increment delay in ms
 //modifies: moves stepper to desired position (gear box adjusted) at desired increment delay, updates position and direction
@@ -81,30 +82,9 @@ int64_t stepper_get_revolution_steps(const stepper *const uniqueStepper);
 //NOTE: the function does not return until move finishes i.e the processor is occupied during duration of movement
 void stepper_reposition(stepper *const uniqueStepper, const int64_t wanted_pos, const uint32_t delay);
 
-//input: stepper pointer, direction of spin (DIRECTION_STOP does nothing), stepper increment delay in ms
+//input: stepper pointer, direction of spin (DIRECTION_CW, or anything else for CCW), stepper increment delay in ms
 //modifies: moves stepper one revolution (gear box adjusted) in desired direction at desired increment delay, updates position and direction
 //returns: nothing
 //NOTE: the function does not return until move finishes i.e the processor is occupied during duration of movement
 void stepper_revolution(stepper *const uniqueStepper, const direction_t dir, const uint32_t delay);
-
-
-// Non-blocking motion. stepper_run/stepper_stop set what the motor should do;
-// stepper_update issues the steps, so call it every main loop iteration and
-// keep everything else in the loop from blocking for long.
-
-//input: specific stepper struct pointer, dir (DIRECTION_CW, DIRECTION_CCW, or DIRECTION_STOP), speed in motor steps per second
-//modifies: sets the direction pin and the step rate used by stepper_update. Does not step by itself.
-//returns: nothing
-void stepper_run(stepper *const uniqueStepper, const direction_t dir, const uint32_t steps_per_sec);
-
-//input: specific stepper struct pointer
-//modifies: stops non-blocking motion (driver stays awake, so the motor holds position)
-//returns: nothing
-void stepper_stop(stepper *const uniqueStepper);
-
-//input: specific stepper struct pointer
-//modifies: if running and a step is due, pulses STEP once and updates position. Never blocks longer than one step pulse.
-//returns: nothing
-void stepper_update(stepper *const uniqueStepper);
-
 #endif
