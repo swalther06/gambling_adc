@@ -1,8 +1,10 @@
 #include "fsm.h"
+#include "deal.h"
 #include "rpi_comms.h"
 #include "nhd_lib.h"
 #include "buttons.h"
 #include "xmc_common.h"
+#include "hw_config.h"
 //#include "SEGGER_RTT.h"
 #include "cy_utils.h"
 
@@ -167,6 +169,15 @@ state_t state_deal_run(fsm_ctxt_t *ctxt) {
     // also implement running it x times (have menu for chosing deal turn or run x times)
     NHD_LCD_Clear();
     NHD_LCD_Print("dealing");
+    // to change, make these deal holdem and deal euchre
+    if (ctxt->is_holdem) {
+        deal_holdem(ctxt);
+    }
+    // deal for euchre;
+    else if (!ctxt->is_holdem) {
+        deal_euchre(ctxt);
+    }
+
     XMC_Delay(3000);
     return STATE_IDLE;
 }
@@ -222,6 +233,9 @@ state_t state_next_hand_run(fsm_ctxt_t *ctxt) {
 
 // ! the 6 states below could have logic for misdeals if our thing is bad.
 state_t state_flop_run(fsm_ctxt_t *ctxt) {
+    
+    deal_flop(ctxt);
+    
     // deal either turn or deal turn x times
     // or if next hand button is pressed go to STATE_NEXT_HAND
     NHD_LCD_Clear();
@@ -255,6 +269,9 @@ state_t state_flop_run(fsm_ctxt_t *ctxt) {
 }
 
 state_t state_turn_run(fsm_ctxt_t *ctxt) {
+    
+    deal_turn(ctxt);
+
     //deal rither river or deal river x times
     // or if next hand button is pressed go to STATE_NEXT_HAND
     NHD_LCD_Clear();
@@ -294,6 +311,9 @@ state_t state_turn_run(fsm_ctxt_t *ctxt) {
 }
 
 state_t state_river_run(fsm_ctxt_t *ctxt) {
+    
+    deal_river(ctxt);
+    
     // go to next hand state on button push
     NHD_LCD_Clear();
     NHD_LCD_PrintWrapped("Press up for next hand");
@@ -376,6 +396,24 @@ void context_init(fsm_ctxt_t *ctxt) {
                                    TURRET_MOTOR_STEPS, TURRET_GEAR_RATIO);
     CY_ASSERT(ctxt->turret != NULL); // only fails on bad constants or more than 5 steppers
     stepper_init(ctxt->turret);
+
+    ctxt->card_dispenser = stepper_factory(XMC_GPIO_PORT3, 12,   // DIR
+                                           XMC_GPIO_PORT0, 12,   // STEP
+                                           XMC_GPIO_PORT0, 15,   // SLEEP
+                                           CARD_DISPENSE_MOTOR_STEPS, CARD_DISPENSE_GEAR_RATIO);
+    CY_ASSERT(ctxt->card_dispenser != NULL); // only fails on bad constants or more than 5 steppers
+    stepper_init(ctxt->card_dispenser);
+
+    dc_motor_config_t flywheel_config = {  ccu4_0_HW,
+                                           DC_MOTOR_SLICE_HW,
+                                           XMC_CCU4_SHADOW_TRANSFER_SLICE_0 << (4U * DC_MOTOR_SLICE_NUM),
+                                           FLYWHEEL_RAMP_TIME_S,
+                                           DBH12V_MAX_DUTY,
+                                           DBH12V_PWM_FREQ_HZ};
+    bool flywheel_ok = dc_motor_init(&ctxt->flywheel, &flywheel_config);
+    CY_ASSERT(flywheel_ok); // init is outside the assert so Release builds still run it
+    (void)flywheel_ok;
+
 
     ctxt->to_rpi.dir = DIRECTION_CCW; // scan direction (zero would be DIRECTION_STOP)
     ctxt->to_rpi.reset = true;        // Pi holds in IDLE until STATE_SCAN_IDLE starts a scan
