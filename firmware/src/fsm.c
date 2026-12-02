@@ -5,8 +5,11 @@
 #include "buttons.h"
 #include "xmc_common.h"
 #include "hw_config.h"
+#include "audio.h"
+#include "speaker.h"
 //#include "SEGGER_RTT.h"
 #include "cy_utils.h"
+#include "cycfg_dmas.h"
 
 // fsm_step runs one state per main loop pass.
 // The scan states (STATE_SCAN_*) take at most one turret step (blocking, STEP_DELAY_MS)
@@ -78,11 +81,20 @@ state_t state_config_run(fsm_ctxt_t *ctxt) {
             NHD_LCD_PrintUint8(ctxt->num_players);
         }
     }
+    return STATE_SCAN_DELAY;
+}
+
+
+state_t state_scan_delay_run(fsm_ctxt_t *ctxt) {
+    NHD_LCD_Clear();
+    NHD_LCD_Print("FAHHHHHH");
+    play_sound(&ctxt->speaker, SOUND_NAME_FAH);
+    XMC_Delay(1000);
     return STATE_SCAN_IDLE;
 }
 
 
-// start of a scan: entered once, from STATE_CONFIG
+// start of a scan: entered once, after STATE_SCAN_DELAY
 state_t state_scan_idle_run(fsm_ctxt_t *ctxt) {
     NHD_LCD_Clear();
     NHD_LCD_Print("Scanning players...");
@@ -99,10 +111,11 @@ state_t state_scan_follow_run(fsm_ctxt_t *ctxt) {
     int64_t steps_turned = step_pos - ctxt->start_step_pos;
     int64_t rev_steps = stepper_get_revolution_steps(ctxt->turret); // gearbox adjusted
 
-    if (steps_turned >= rev_steps || steps_turned <= -rev_steps) {// full rotation: scan done
+    if ((steps_turned >= rev_steps || steps_turned <= -rev_steps)) {// full rotation: scan done
         ctxt->start_step_pos = step_pos;
         ctxt->to_rpi.reset = true;
         write_rpi(&ctxt->to_rpi); // send reset now: the next states block, so main won't send it
+        stepper_reposition(ctxt->turret, 0, STEP_DELAY_MS);
         return STATE_READY;
     }
 
@@ -111,22 +124,28 @@ state_t state_scan_follow_run(fsm_ctxt_t *ctxt) {
     const rpi_inp_t *in = &ctxt->from_rpi;
 
     if (in->player || in->skip) {
-        if (in->player && ctxt->players_found < MAX_PLAYERS)
+        if (in->player && ctxt->players_found < MAX_PLAYERS){
             ctxt->player_angles[ctxt->players_found++] = step_pos;
-
+            NHD_LCD_Clear();
+            NHD_LCD_Print("Player");
+            NHD_LCD_SetCursor(0,7);
+            NHD_LCD_PrintUint8(ctxt->players_found);
+            NHD_LCD_Print("found!");
+        }
+            
         ctxt->advance_start = step_pos;
         ctxt->to_rpi.reset = true;
         return STATE_SCAN_ADVANCE;
     }
 
     // one step per pass; turning toward a face waits longer after each step at lower speed levels
-    if (in->left)
+    if (in->left){
         stepper_step(ctxt->turret, DIRECTION_CCW, track_step_delay_ms[in->speed & 0x3]);
-    else if (in->right)
+    } else if (in->right){
         stepper_step(ctxt->turret, DIRECTION_CW, track_step_delay_ms[in->speed & 0x3]);
-    else if (in->center)
+    } else if (in->center){
         ; // centered on a face: hold still
-    else // no target: keep scanning
+    } else // no target: keep scanning
         stepper_step(ctxt->turret, ctxt->to_rpi.dir, STEP_DELAY_MS);
 
     return STATE_SCAN_FOLLOW;
@@ -363,6 +382,7 @@ typedef state_t (*state_fn)(fsm_ctxt_t *);
 
 static const state_fn state_table[STATE_COUNT] = {
     [STATE_CONFIG]          = state_config_run,
+    [STATE_SCAN_DELAY]      = state_scan_delay_run,
     [STATE_SCAN_IDLE]       = state_scan_idle_run,
     [STATE_SCAN_FOLLOW]     = state_scan_follow_run,
     [STATE_SCAN_ADVANCE]    = state_scan_advance_run,
@@ -417,4 +437,12 @@ void context_init(fsm_ctxt_t *ctxt) {
 
     ctxt->to_rpi.dir = DIRECTION_CCW; // scan direction (zero would be DIRECTION_STOP)
     ctxt->to_rpi.reset = true;        // Pi holds in IDLE until STATE_SCAN_IDLE starts a scan
+
+    speaker_config_t speaker_cfg = {
+        &SPEAKER_DMA_config, SPEAKER_DMA_HW, SPEAKER_DMA_NUM,
+        SPEAKER_DAC_HW, SPEAKER_DAC_NUM
+    };
+    bool speaker_ok = speaker_init(&ctxt->speaker, &speaker_cfg);
+    CY_ASSERT(speaker_ok);
+    (void)speaker_ok;
 }

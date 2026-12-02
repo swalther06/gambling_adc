@@ -6,12 +6,13 @@
 
 #include "rpi_comms.h"
 #include "stepper.h"
+#include "speaker.h"
 #include "DC_Motor.h"
 #include "cycfg_pins.h"
 
 // turret stepper: motor steps per revolution, and gearbox ratio (ratio:1, so 1.0f = direct drive)
-#define TURRET_MOTOR_STEPS 200U
-#define TURRET_GEAR_RATIO  1.0f
+#define TURRET_MOTOR_STEPS 70U
+#define TURRET_GEAR_RATIO  3.7f
 
 #define ADVANCE_STEP_MARGIN 10
 #define MAX_PLAYERS 16
@@ -27,18 +28,20 @@
 
 // wait after each turret step in ms (sets the turn speed: 10 ms = 100 steps/s = 180 deg/s
 // at the motor, divided by TURRET_GEAR_RATIO at the turret); tune on hardware
-#define STEP_DELAY_MS 15U
+#define STEP_DELAY_MS 10U
 
 // turning toward a face: wait after each step in ms, for Pi speed levels 0 (slowest)
 // to 3 (fastest). Scanning and advancing use STEP_DELAY_MS.
-#define TRACK_STEP_DELAYS_MS {80U, 40U, 30U, 15U}
-
+#define TRACK_STEP_DELAYS_MS {60U, 30U, 20U, 10U}
 
 // states, run by fsm_step
+
+
 typedef enum {
     STATE_CONFIG,       // pick game and number of players
 
     // player scan: one full turret rotation, recording each player's position
+    STATE_SCAN_DELAY,   // 1s delay before starting scan
     STATE_SCAN_IDLE,    // start of scan
     STATE_SCAN_FOLLOW,  // scanning / turning toward a face, as the Pi says; goes to READY after a full rotation
     STATE_SCAN_ADVANCE, // moving past a player or bystander
@@ -71,6 +74,7 @@ typedef struct {
     rpi_out_t to_rpi;
 
     stepper *turret; // opaque handle from stepper_factory
+    speaker_t speaker;
     stepper *card_dispenser;
     
     dc_motor_t flywheel;
@@ -86,6 +90,7 @@ typedef struct {
 
 
 state_t state_config_run(fsm_ctxt_t *ctxt);
+state_t state_scan_delay_run(fsm_ctxt_t *ctxt);
 state_t state_scan_idle_run(fsm_ctxt_t *ctxt);
 state_t state_scan_follow_run(fsm_ctxt_t *ctxt);
 state_t state_scan_advance_run(fsm_ctxt_t *ctxt);

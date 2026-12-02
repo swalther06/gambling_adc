@@ -59,8 +59,8 @@ int main(void)
     context_init(&ctxt);
     XMC_Delay(500);
 
-    // send status to the Pi every 10 ms rather than every loop, so its receive buffer doesn't fill up
-    const uint32_t tx_interval = SystemCoreClock / 100U;
+    // send status to the Pi every 2.5 ms rather than every loop, so its receive buffer doesn't fill up
+    const uint32_t tx_interval = SystemCoreClock / 25U;
     uint32_t last_tx = DWT->CYCCNT;
 
     for (;;)
