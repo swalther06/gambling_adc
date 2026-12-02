@@ -101,7 +101,10 @@ state_t state_scan_idle_run(fsm_ctxt_t *ctxt) {
 
     ctxt->players_found = 0;
     ctxt->start_step_pos = stepper_get_position_steps(ctxt->turret);
-    ctxt->to_rpi.reset = false; // let the Pi start searching
+    ctxt->to_rpi.enable = true;  // Pi turns its camera on
+    ctxt->to_rpi.reset = false;  // let the Pi start searching
+    write_rpi(&ctxt->to_rpi); // send NOW so auto-exposure has time to settle
+    XMC_Delay(1500);
     return STATE_SCAN_FOLLOW;
 }
 
@@ -114,7 +117,8 @@ state_t state_scan_follow_run(fsm_ctxt_t *ctxt) {
     if ((steps_turned >= rev_steps || steps_turned <= -rev_steps)) {// full rotation: scan done
         ctxt->start_step_pos = step_pos;
         ctxt->to_rpi.reset = true;
-        write_rpi(&ctxt->to_rpi); // send reset now: the next states block, so main won't send it
+        ctxt->to_rpi.enable = false; // Pi turns its camera off
+        write_rpi(&ctxt->to_rpi); // send now because next states are blocking
         stepper_reposition(ctxt->turret, 0, STEP_DELAY_MS);
         return STATE_READY;
     }
@@ -437,6 +441,7 @@ void context_init(fsm_ctxt_t *ctxt) {
 
     ctxt->to_rpi.dir = DIRECTION_CCW; // scan direction (zero would be DIRECTION_STOP)
     ctxt->to_rpi.reset = true;        // Pi holds in IDLE until STATE_SCAN_IDLE starts a scan
+    ctxt->to_rpi.enable = false;
 
     speaker_config_t speaker_cfg = {
         &SPEAKER_DMA_config, SPEAKER_DMA_HW, SPEAKER_DMA_NUM,

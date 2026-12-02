@@ -17,8 +17,8 @@ CONFIRM_MARGIN = 0.20
 # the turn speed steps up to level 1, 2 and 3; below the first it's level 0 (slowest)
 SPEED_THRESHOLDS = (0.10, 0.20, 0.35)
 
-FRAMES_HELD_THRESH = 15
-CONFIRM_TIMEOUT = 3 # seconds
+FRAMES_HELD_THRESH = 5
+CONFIRM_TIMEOUT = 2 # seconds
 
 # state machine for player scan
 class State(Enum):
@@ -27,8 +27,9 @@ class State(Enum):
     CENTER = auto() # send signals to MCU to center camera on face
     CONFIRM = auto() # wait for thumbs up to authenticate
     WAIT = auto() # report person as player or skip
+    LOWPOWER = auto()
     
-state = State.IDLE
+state = State.LOWPOWER
 
 
 # returns valid face closest to screen center 
@@ -72,10 +73,8 @@ def speed_level(offset):
 
 # camera config
 cam = Picamera2()
-config = cam.create_preview_configuration(main={"size": (WIDTH, HEIGHT), "format": "RGB888"})
+config = cam.create_preview_configuration(main={"size": (WIDTH, HEIGHT), "format": "BGR888"})
 cam.configure(config)
-cam.start()
-time.sleep(1) # let the auto-exposure settle
 
 # mediapipe ML
 BaseOptions = mp.tasks.BaseOptions
@@ -127,37 +126,53 @@ link = comms.xmc_link()
 with FaceDetector.create_from_options(fd_options) as fd, GestureRecognizer.create_from_options(gr_options) as gr:
     while True:
         # read inputs
-        direction, reset = link.uart_read_inputs()
+        direction, reset, enable = link.uart_read_inputs()
 
         #set outputs low at start of loop
         move = comms.MOVE_NONE
         speed = 0
         player = 0
         skip = 0
-        
-        # read camera image
-        frame = cam.capture_array()
-        rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-        
-        # use mediapipe to extract an array of face keypoints
-        # (gesture recognition only runs in CONFIRM, to keep the frame rate up)
-        mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb)
-        timestamp_ms = int((time.monotonic() - start) * 1000)
-        fd_result = fd.detect_for_video(mp_image, timestamp_ms)
-        
-        
-        match state:
-            # hold values low on idle, exit on "start" input
-            case State.IDLE:
+
+        # when not in low-power state
+        if state != State.LOWPOWER:
+            # go into low power state on a low enable signal
+            if enable == 0: 
+                cam.stop()
+                state = State.LOWPOWER
                 frames_w_thumbs_up = 0
                 frames_w_target_centered = 0
                 frames_w_target = 0
                 frames_w_no_target = 0
                 person_center = 0
-                confirm_timer = 0
                 closest_person_x = 0
                 person_type = ""
-                
+
+            # otherwise 
+            else:
+                # read camera image
+                frame = cam.capture_array()
+                #rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+
+                # use mediapipe to extract an array of face keypoints
+                # (gesture recognition only runs in CONFIRM, to keep the frame rate up)
+                #mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb)
+                mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=frame)
+                timestamp_ms = int((time.monotonic() - start) * 1000)
+                fd_result = fd.detect_for_video(mp_image, timestamp_ms)
+
+        match state:
+            # hold values low on idle, exit on "start" input
+            case State.LOWPOWER:
+                if enable == 1:
+                    cam.start()
+                    state = State.IDLE
+                    
+                else:
+                    time.sleep(0.2)
+
+            # don't do anything, but still keep processing
+            case State.IDLE:
                 if reset == 0:
                     state = State.SEARCH
                 
@@ -166,6 +181,7 @@ with FaceDetector.create_from_options(fd_options) as fd, GestureRecognizer.creat
                 closest_face = next_target(fd_result.detections, direction)
                 
                 if closest_face is not None:
+                    move = comms.MOVE_CENTER # stop moving while confirming face
                     frames_w_target += 1
                     
                     if frames_w_target > FRAMES_HELD_THRESH:
@@ -247,6 +263,14 @@ with FaceDetector.create_from_options(fd_options) as fd, GestureRecognizer.creat
                     
                 if reset == 1:
                     state = State.IDLE
+                    frames_w_thumbs_up = 0
+                    frames_w_target_centered = 0
+                    frames_w_target = 0
+                    frames_w_no_target = 0
+                    person_center = 0
+                    confirm_timer = 0
+                    closest_person_x = 0
+                    person_type = ""
                 
         
         # send output
@@ -254,14 +278,14 @@ with FaceDetector.create_from_options(fd_options) as fd, GestureRecognizer.creat
 
 
         # print screen
-        cv2.putText(frame, f"state: {state}   status:{person_type}    reset:{reset}    dir:{direction}    move:{move} speed:{speed}", (10, 25),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 255, 255), 2)
-        cv2.imshow("center your face", frame)
+        # cv2.putText(frame, f"state: {state}   status:{person_type}    reset:{reset}    dir:{direction}    move:{move} speed:{speed}", (10, 25),
+        #             cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 255, 255), 2)
+        # cv2.imshow("center your face", frame)
         
-        key = cv2.waitKey(1) & 0xFF
-        if key == ord("q"):
-            break
+        # key = cv2.waitKey(1) & 0xFF
+        # if key == ord("q"):
+        #     break
             
 
 cam.stop()
-cv2.destroyAllWindows()
+# cv2.destroyAllWindows()

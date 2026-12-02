@@ -5,12 +5,11 @@
 #include "cycfg_peripherals.h"
 #include "direction.h"
 
-// XMC -> Pi byte: [7:5] sync 101 | [4:2] unused | [1] dir (1 = cw, 0 = ccw) | [0] reset
-#define SYNC (uint8_t)(0b101 << 5)
-
-// Pi -> XMC byte: [7:6] sync 10 | [5] player | [4] skip | [3:2] move | [1:0] speed
-#define RPI_IN_SYNC      (uint8_t)(0b10 << 6)
-#define RPI_IN_SYNC_MASK (uint8_t)0xC0
+// every byte, both directions, starts with sync 10 in bits [7:6]
+//   XMC -> Pi byte: [7:6] sync 10 | [5:3] unused | [2] enable | [1] dir (1 = cw, 0 = ccw) | [0] reset
+//   Pi -> XMC byte: [7:6] sync 10 | [5] player | [4] skip | [3:2] move | [1:0] speed
+#define SYNC      (uint8_t)(0b10 << 6)
+#define SYNC_MASK (uint8_t)0xC0
 
 // values of the 2-bit move field
 #define RPI_MOVE_NONE   0U // no target: keep scanning
@@ -29,7 +28,8 @@ typedef struct {
 
 
 typedef struct {
-    uint8_t reset;
+    uint8_t enable;   // 1 = scan running, Pi camera on; 0 = Pi in low power, camera off
+    uint8_t reset;    // 1 = Pi holds in IDLE (between people, or no scan running)
     direction_t dir;  // scan direction: DIRECTION_CW or DIRECTION_CCW
 } rpi_out_t;
 

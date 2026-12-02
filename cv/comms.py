@@ -49,10 +49,11 @@ class xmc_link():
             stopbits=serial.STOPBITS_ONE,
             timeout=0)   # timeout=0: never blocks
 
-        self.SYNC = 0b101 << 5      # XMC -> Pi byte: sync 101 | unused | dir | reset
-        self.OUT_SYNC = 0b10 << 6   # Pi -> XMC byte: sync 10 | player | skip | move(2) | speed(2)
+        self.SYNC = 0b10 << 6
+        self.SYNC_MASK = 0xC0 # first 2 bits of message
         self.direction = DIRECTION_CCW  # matches the XMC's default scan direction
         self.reset = 1
+        self.enable = 0                 # camera off until the XMC starts a scan
 
 
     def uart_read_inputs(self):
@@ -60,16 +61,17 @@ class xmc_link():
         data = self.ser.read(self.ser.in_waiting)
 
         for byte in data:
-            if byte & 0xE0 == self.SYNC:
-                self.reset= byte & 1
+            if (byte & self.SYNC_MASK) == self.SYNC:
+                self.reset = byte & 1
                 self.direction = DIRECTION_CW if (byte >> 1) & 1 else DIRECTION_CCW
+                self.enable = (byte >> 2) & 1
 
-        return self.direction, self.reset
+        return self.direction, self.reset, self.enable
         
 
     def uart_send_status(self, player : int, skip : int, move : int, speed : int):
         # move is one of the MOVE_* values; speed is 0 (slowest) to 3 (fastest)
-        byte = self.OUT_SYNC | player << 5 | skip << 4 | (move & 0b11) << 2 | (speed & 0b11)
+        byte = self.SYNC | player << 5 | skip << 4 | (move & 0b11) << 2 | (speed & 0b11)
         self.ser.write(bytes([byte]))
 
 

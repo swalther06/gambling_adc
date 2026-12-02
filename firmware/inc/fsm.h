@@ -14,8 +14,8 @@
 #define TURRET_MOTOR_STEPS 70U
 #define TURRET_GEAR_RATIO  3.7f
 
-#define ADVANCE_STEP_MARGIN 10
-#define MAX_PLAYERS 16
+#define ADVANCE_STEP_MARGIN 7
+#define MAX_PLAYERS 22
 
 // card dispense stepper: motor steps per revolution, and geabox ratio
 #define CARD_DISPENSE_MOTOR_STEPS 200U
