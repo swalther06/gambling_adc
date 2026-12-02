@@ -158,3 +158,6 @@ mtb-example-xmc-empty-app.code-workspace
 
 # ninja build log (rewritten on every build)
 .ninja_log
+
+# Python bytecode
+__pycache__/
