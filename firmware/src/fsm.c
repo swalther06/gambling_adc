@@ -11,16 +11,7 @@
 // per pass and return, so main keeps reading from and writing to the Pi between steps.
 // The other states wait on buttons and block; the turret is stopped while they run.
 
-static const uint32_t track_step_every[4] = TRACK_STEP_EVERY;
-
-// one cycle (STEP_DELAY_MS) of turning toward a face: steps on every Nth cycle for the
-// Pi's speed level, and just waits on the others, so lower levels turn slower
-static void track_cycle(fsm_ctxt_t *ctxt, direction_t dir, uint8_t speed) {
-    if (ctxt->track_cycle++ % track_step_every[speed & 0x3] == 0)
-        stepper_step(ctxt->turret, dir, STEP_DELAY_MS);
-    else
-        XMC_Delay(STEP_DELAY_MS);
-}
+static const uint32_t track_step_delay_ms[4] = TRACK_STEP_DELAYS_MS;
 
 
 state_t state_config_run(fsm_ctxt_t *ctxt) {
@@ -126,11 +117,11 @@ state_t state_scan_follow_run(fsm_ctxt_t *ctxt) {
         return STATE_SCAN_ADVANCE;
     }
 
-    // one cycle per pass
+    // one step per pass; turning toward a face waits longer after each step at lower speed levels
     if (in->left)
-        track_cycle(ctxt, DIRECTION_CCW, in->speed);
+        stepper_step(ctxt->turret, DIRECTION_CCW, track_step_delay_ms[in->speed & 0x3]);
     else if (in->right)
-        track_cycle(ctxt, DIRECTION_CW, in->speed);
+        stepper_step(ctxt->turret, DIRECTION_CW, track_step_delay_ms[in->speed & 0x3]);
     else if (in->center)
         ; // centered on a face: hold still
     else // no target: keep scanning

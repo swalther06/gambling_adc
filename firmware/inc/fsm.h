@@ -24,9 +24,9 @@
 // at the motor, divided by TURRET_GEAR_RATIO at the turret); tune on hardware
 #define STEP_DELAY_MS 10U
 
-// turning toward a face: step once every N cycles (of STEP_DELAY_MS), for Pi speed
-// levels 0 (slowest) to 3 (fastest). Scanning and advancing step every cycle.
-#define TRACK_STEP_EVERY {8U, 4U, 2U, 1U}
+// turning toward a face: wait after each step in ms, for Pi speed levels 0 (slowest)
+// to 3 (fastest). Scanning and advancing use STEP_DELAY_MS.
+#define TRACK_STEP_DELAYS_MS {80U, 40U, 20U, 10U}
 
 
 // states, run by fsm_step
@@ -72,8 +72,6 @@ typedef struct {
     int64_t advance_start;
     int64_t player_angles[MAX_PLAYERS]; // step position of each player found
     int players_found;
-    uint32_t track_cycle; // counts cycles while turning toward a face, for TRACK_STEP_EVERY
-
     // TODO add more
 
 } fsm_ctxt_t;
