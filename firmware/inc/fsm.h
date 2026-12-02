@@ -20,11 +20,13 @@
 #define MIN_HOLDEM_PLAYERS  2U
 #define MAX_HOLDEM_PLAYERS  22U // max number of players on one deck
 
-// turret speeds in motor steps/s (200 steps/rev, so 1 step/s = 1.8 deg/s at the motor,
-// divided by TURRET_GEAR_RATIO at the turret); starting points, tune on hardware
-#define SCAN_SPEED    80U  // no target: searching (about the old blocking loop's rate)
-#define ADVANCE_SPEED 40U  // moving past a player or bystander
-#define TRACK_SPEEDS  {8U, 20U, 40U, 80U}  // turning toward a face, for Pi speed levels 0 (slowest) to 3
+// wait after each turret step in ms (sets the turn speed: 10 ms = 100 steps/s = 180 deg/s
+// at the motor, divided by TURRET_GEAR_RATIO at the turret); tune on hardware
+#define STEP_DELAY_MS 10U
+
+// turning toward a face: step once every N cycles (of STEP_DELAY_MS), for Pi speed
+// levels 0 (slowest) to 3 (fastest). Scanning and advancing step every cycle.
+#define TRACK_STEP_EVERY {8U, 4U, 2U, 1U}
 
 
 // states, run by fsm_step
@@ -70,6 +72,7 @@ typedef struct {
     int64_t advance_start;
     int64_t player_angles[MAX_PLAYERS]; // step position of each player found
     int players_found;
+    uint32_t track_cycle; // counts cycles while turning toward a face, for TRACK_STEP_EVERY
 
     // TODO add more
 

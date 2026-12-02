@@ -7,11 +7,20 @@
 #include "cy_utils.h"
 
 // fsm_step runs one state per main loop pass.
-// The scan states (STATE_SCAN_*) return right away every pass, so main keeps calling
-// stepper_update and the turret moves. The other states wait on buttons and block;
-// the turret is stopped while they run.
+// The scan states (STATE_SCAN_*) take at most one turret step (blocking, STEP_DELAY_MS)
+// per pass and return, so main keeps reading from and writing to the Pi between steps.
+// The other states wait on buttons and block; the turret is stopped while they run.
 
-static const uint32_t track_speed[4] = TRACK_SPEEDS;
+static const uint32_t track_step_every[4] = TRACK_STEP_EVERY;
+
+// one cycle (STEP_DELAY_MS) of turning toward a face: steps on every Nth cycle for the
+// Pi's speed level, and just waits on the others, so lower levels turn slower
+static void track_cycle(fsm_ctxt_t *ctxt, direction_t dir, uint8_t speed) {
+    if (ctxt->track_cycle++ % track_step_every[speed & 0x3] == 0)
+        stepper_step(ctxt->turret, dir, STEP_DELAY_MS);
+    else
+        XMC_Delay(STEP_DELAY_MS);
+}
 
 
 state_t state_config_run(fsm_ctxt_t *ctxt) {
@@ -98,17 +107,14 @@ state_t state_scan_follow_run(fsm_ctxt_t *ctxt) {
     int64_t rev_steps = stepper_get_revolution_steps(ctxt->turret); // gearbox adjusted
 
     if (steps_turned >= rev_steps || steps_turned <= -rev_steps) {// full rotation: scan done
-        stepper_stop(ctxt->turret);
         ctxt->start_step_pos = step_pos;
         ctxt->to_rpi.reset = true;
         write_rpi(&ctxt->to_rpi); // send reset now: the next states block, so main won't send it
         return STATE_READY;
     }
 
-    // between Pi messages the stepper keeps doing what the last message asked
-    if (!ctxt->rpi_rd_valid)
-        return STATE_SCAN_FOLLOW;
-
+    // from_rpi holds the last message received, so between Pi messages
+    // the turret keeps doing what the last message asked
     const rpi_inp_t *in = &ctxt->from_rpi;
 
     if (in->player || in->skip) {
@@ -117,18 +123,18 @@ state_t state_scan_follow_run(fsm_ctxt_t *ctxt) {
 
         ctxt->advance_start = step_pos;
         ctxt->to_rpi.reset = true;
-        stepper_run(ctxt->turret, ctxt->to_rpi.dir, ADVANCE_SPEED);
         return STATE_SCAN_ADVANCE;
     }
 
+    // one cycle per pass
     if (in->left)
-        stepper_run(ctxt->turret, DIRECTION_CCW, track_speed[in->speed & 0x3]);
+        track_cycle(ctxt, DIRECTION_CCW, in->speed);
     else if (in->right)
-        stepper_run(ctxt->turret, DIRECTION_CW, track_speed[in->speed & 0x3]);
+        track_cycle(ctxt, DIRECTION_CW, in->speed);
     else if (in->center)
-        stepper_stop(ctxt->turret);
+        ; // centered on a face: hold still
     else // no target: keep scanning
-        stepper_run(ctxt->turret, ctxt->to_rpi.dir, SCAN_SPEED);
+        stepper_step(ctxt->turret, ctxt->to_rpi.dir, STEP_DELAY_MS);
 
     return STATE_SCAN_FOLLOW;
 }
@@ -137,11 +143,11 @@ state_t state_scan_follow_run(fsm_ctxt_t *ctxt) {
 state_t state_scan_advance_run(fsm_ctxt_t *ctxt) {
     int64_t steps_turned = stepper_get_position_steps(ctxt->turret) - ctxt->advance_start;
 
-    // still moving past the player/bystander (started when FOLLOW entered this state)
-    if (steps_turned < ADVANCE_STEP_MARGIN && steps_turned > -ADVANCE_STEP_MARGIN)
+    // move past the player/bystander, one step per pass
+    if (steps_turned < ADVANCE_STEP_MARGIN && steps_turned > -ADVANCE_STEP_MARGIN) {
+        stepper_step(ctxt->turret, ctxt->to_rpi.dir, STEP_DELAY_MS);
         return STATE_SCAN_ADVANCE;
-
-    stepper_stop(ctxt->turret);
+    }
 
     // keep reset high until a fresh message shows the Pi has dropped player/skip
     if (!ctxt->rpi_rd_valid || ctxt->from_rpi.player || ctxt->from_rpi.skip)

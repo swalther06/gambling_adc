@@ -19,12 +19,6 @@ struct stepper{
 
     direction_t direction;
     int64_t position;
-
-    // non-blocking motion state (stepper_run / stepper_update); the factory leaves these 0,
-    // so run_dir starts as DIRECTION_STOP
-    direction_t run_dir;     // DIRECTION_STOP when not running
-    uint32_t step_interval;  // CPU cycles between steps
-    uint32_t last_step;      // cycle count when the last step was issued
 };
 
 enum{STEPPERS_CAPACITY = 5}; //global arrays size determined at build time thus must be compile time constant instead of varaible
@@ -75,7 +69,7 @@ static void stepper_init_sleep(stepper *const uniqueStepper){
     XMC_GPIO_Init(uniqueStepper->sleepport, uniqueStepper->sleeppin, &stpr_gpio_config_high);
 }
 
-//enables the Cortex-M4 cycle counter (DWT->CYCCNT), used to time steps without blocking
+//enables the Cortex-M4 cycle counter (DWT->CYCCNT)
 static void stepper_init_timebase(void){
     CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
     DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
@@ -95,11 +89,8 @@ void stepper_init(stepper *const uniqueStepper){
 
     XMC_Delay(2u);//delay for driver to wake after turned on with sleep pin
 
-    //initialize non-blocking motion (stopped)
+    //cycle counter (main.c uses it to time messages to the Pi)
     stepper_init_timebase();
-    uniqueStepper->run_dir = DIRECTION_STOP;
-    uniqueStepper->step_interval = 0;
-    uniqueStepper->last_step = DWT->CYCCNT;
 }
 
 
@@ -180,4 +171,14 @@ void stepper_revolution(stepper *const uniqueStepper, const direction_t dir, con
                                  uniqueStepper->position - revolution_steps, 
                                  delay);
     }
+}
+
+int64_t stepper_get_revolution_steps(const stepper *const uniqueStepper){
+    return (int64_t)(uniqueStepper->total_steps * uniqueStepper->gear_ratio + 0.5f);
+}
+
+void stepper_step(stepper *const uniqueStepper, const direction_t dir, const uint32_t delay){
+    if(dir == DIRECTION_STOP){return;}
+    if(dir != uniqueStepper->direction){stepper_set_dir(uniqueStepper, dir);}
+    stepper_increment(uniqueStepper, delay);
 }

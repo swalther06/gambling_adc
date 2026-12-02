@@ -14,10 +14,7 @@
 //                                                total_steps, gear_ratio);
 //   returns NULL if no slots are left or gear_ratio <= 0 or total_steps <= 0
 //   2. Init:    stepper_init(motor);   //configures GPIO and wakes driver
-//   3. Move, either:
-//      blocking:     stepper_reposition(motor, target, delay);
-//      non-blocking: stepper_run(motor, DIRECTION_CW, steps_per_sec); then call
-//                    stepper_update(motor) every main loop iteration
+//   3. Move:    stepper_reposition(motor, target, delay);   // or stepper_revolution / stepper_step
 //
 // Direction uses direction_t (direction.h) like the rest of the project:
 //   DIRECTION_CW:  DIR pin low,  position counts up
@@ -48,7 +45,7 @@ stepper *stepper_factory(XMC_GPIO_PORT_t *const dirport, const uint8_t dirpin,
 
 
 //input: specific stepper struct pointer
-//modifies: configures gpio for step, direction, and sleep line. Configures I/O and intializes output. Resets position and stops non-blocking motion.
+//modifies: configures gpio for step, direction, and sleep line. Configures I/O and intializes output. Resets position. Enables the DWT cycle counter.
 //returns: nothing
 void stepper_init(stepper *const uniqueStepper);
 
@@ -73,9 +70,6 @@ int64_t stepper_get_position_degrees(const stepper *const uniqueStepper);
 int64_t stepper_get_revolution_steps(const stepper *const uniqueStepper);
 
 
-// Blocking moves. Call stepper_stop first if non-blocking motion (stepper_run) is active,
-// or stepper_update will keep stepping after the move.
-
 //input: stepper pointer, absolute position to move to in degrees (gear box adjusted), increment delay in ms
 //modifies: moves stepper to desired position (gear box adjusted) at desired increment delay, updates position and direction
 //returns: nothing
@@ -87,4 +81,10 @@ void stepper_reposition(stepper *const uniqueStepper, const int64_t wanted_pos, 
 //returns: nothing
 //NOTE: the function does not return until move finishes i.e the processor is occupied during duration of movement
 void stepper_revolution(stepper *const uniqueStepper, const direction_t dir, const uint32_t delay);
+
+//input: stepper pointer, direction (DIRECTION_CW or DIRECTION_CCW; DIRECTION_STOP does nothing), delay after the step in ms
+//modifies: moves stepper one step in desired direction, then waits delay ms; updates position and direction
+//returns: nothing
+//NOTE: blocks for delay ms
+void stepper_step(stepper *const uniqueStepper, const direction_t dir, const uint32_t delay);
 #endif
