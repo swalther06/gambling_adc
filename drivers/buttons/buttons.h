@@ -8,6 +8,7 @@ typedef struct {
     bool up_pressed;
     bool middle_pressed;
     bool down_pressed;
+    bool misdeal_pressed;
 } buttons_t;
 
 //input:    nothing

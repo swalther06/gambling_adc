@@ -3,7 +3,7 @@
 #include "nhd_lib.h"
 #include "buttons.h"
 #include "xmc_common.h"
-#include "SEGGER_RTT.h"
+//#include "SEGGER_RTT.h"
 #include "cy_utils.h"
 
 // fsm_step runs one state per main loop pass.
@@ -185,6 +185,12 @@ state_t state_idle_run(fsm_ctxt_t *ctxt) {
     NHD_LCD_Print("more than once");
     while(1){
         buttons_t b = buttons_read();
+        if(b.misdeal_pressed){
+            if(ctxt->is_holdem){
+                return STATE_EJECT_DECK;
+            }
+        }
+
         if(b.up_pressed){
             if(ctxt->is_holdem){
                 return STATE_NEXT_HAND; //eject if misdeal
@@ -261,6 +267,12 @@ state_t state_turn_run(fsm_ctxt_t *ctxt) {
     NHD_LCD_Print("more than once");
     while(1){
         buttons_t b = buttons_read();
+        if(b.misdeal_pressed){
+            if(ctxt->is_holdem){
+                return STATE_EJECT_DECK;
+            }
+        }
+        
         if(b.up_pressed){
             if(ctxt->is_holdem){
                 return STATE_NEXT_HAND;

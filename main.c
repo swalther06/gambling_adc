@@ -42,7 +42,7 @@
 #include "xmc_uart.h"
 
 #include "fsm.h"
-#include "SEGGER_RTT.h"
+//#include "SEGGER_RTT.h"
 
 int main(void)
 {
