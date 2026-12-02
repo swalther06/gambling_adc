@@ -6,6 +6,7 @@
 
 #include "rpi_comms.h"
 #include "stepper.h"
+#include "DC_Motor.h"
 #include "cycfg_pins.h"
 
 // turret stepper: motor steps per revolution, and gearbox ratio (ratio:1, so 1.0f = direct drive)
@@ -14,6 +15,10 @@
 
 #define ADVANCE_STEP_MARGIN 10
 #define MAX_PLAYERS 16
+
+// card dispense stepper: motor steps per revolution, and geabox ratio
+#define CARD_DISPENSE_MOTOR_STEPS 200U
+#define CARD_DISPENSE_GEAR_RATIO 1.0F
 
 // game config limits (set in the CONFIG menu)
 #define DEFAULT_NUM_PLAYERS 4U
@@ -66,6 +71,9 @@ typedef struct {
     rpi_out_t to_rpi;
 
     stepper *turret; // opaque handle from stepper_factory
+    stepper *card_dispenser;
+    
+    dc_motor_t flywheel;
 
     // player scan
     int64_t start_step_pos;
