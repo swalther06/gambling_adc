@@ -1,4 +1,5 @@
 #include "fsm.h"
+#include "cycfg_pins.h"
 #include "rpi_comms.h"
 #include "nhd_lib.h"
 #include "buttons.h"
@@ -361,9 +362,9 @@ void context_init(fsm_ctxt_t *ctxt) {
     ctxt->is_holdem = true;
     ctxt->num_players = DEFAULT_NUM_PLAYERS;
 
-    ctxt->turret = stepper_factory(XMC_GPIO_PORT1, 0,   // DIR
-                                   XMC_GPIO_PORT1, 1,   // STEP
-                                   XMC_GPIO_PORT1, 8,   // SLEEP
+    ctxt->turret = stepper_factory(DIR_PORT, DIR_PIN,   
+                                   STEP_PORT, STEP_PIN,  
+                                   SLEEP_PORT, SLEEP_PIN,  
                                    TURRET_MOTOR_STEPS, TURRET_GEAR_RATIO);
     CY_ASSERT(ctxt->turret != NULL); // only fails on bad constants or more than 5 steppers
     stepper_init(ctxt->turret);
