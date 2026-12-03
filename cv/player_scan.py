@@ -10,12 +10,15 @@ import comms
 
 WIDTH, HEIGHT = 640, 480
 SCREEN_CENTER = WIDTH/2
-CENTER_MARGIN = 0.05
+CENTER_MARGIN = 0.10
 CONFIRM_MARGIN = 0.20
 
-# distance of the face from screen center (fraction of frame width) at which
-# the turn speed steps up to level 1, 2 and 3; below the first it's level 0 (slowest)
-SPEED_THRESHOLDS = (0.10, 0.20, 0.35)
+# turn speed while centering: slow near center, fast when the face is at least
+# FAST_THRESHOLD (fraction of frame width) from center. The values are the XMC's
+# speed levels 0-3 (index into TRACK_STEP_DELAYS_MS in fsm.h)
+SPEED_SLOW = 0
+SPEED_FAST = 3
+FAST_THRESHOLD = 0.20
 
 FRAMES_HELD_THRESH = 5
 CONFIRM_TIMEOUT = 2 # seconds
@@ -65,9 +68,9 @@ def find_target(faces, target_x):
     return faces[i]
 
 
-# turn speed level (0-3) for a face this far from screen center
+# turn speed for a face this far from screen center
 def speed_level(offset):
-    return sum(1 for t in SPEED_THRESHOLDS if offset >= t)
+    return SPEED_FAST if offset >= FAST_THRESHOLD else SPEED_SLOW
 
 
 
@@ -85,9 +88,9 @@ FaceDetectorOptions = mp.tasks.vision.FaceDetectorOptions
 VisionRunningMode = mp.tasks.vision.RunningMode
 
 fd_options = FaceDetectorOptions(
-    base_options=BaseOptions(model_asset_path="blaze_face_short_range.tflite"),
+    base_options=BaseOptions(model_asset_path="/home/swalther06/Documents/blaze_face_short_range.tflite"),
     running_mode=VisionRunningMode.VIDEO,
-    min_detection_confidence=0.6,
+    min_detection_confidence=0.4,
 )
 
 # gesture recognition
@@ -97,7 +100,7 @@ VisionRunningMode = mp.tasks.vision.RunningMode
 ClassifierOptions = mp.tasks.components.processors.ClassifierOptions
 
 gr_options = GestureRecognizerOptions(
-    base_options=BaseOptions(model_asset_path="gesture_recognizer.task"),
+    base_options=BaseOptions(model_asset_path="/home/swalther06/Documents/gesture_recognizer.task"),
     running_mode=VisionRunningMode.VIDEO,
     num_hands=2,
     canned_gesture_classifier_options=ClassifierOptions(
@@ -181,7 +184,7 @@ with FaceDetector.create_from_options(fd_options) as fd, GestureRecognizer.creat
                 closest_face = next_target(fd_result.detections, direction)
                 
                 if closest_face is not None:
-                    move = comms.MOVE_CENTER # stop moving while confirming face
+                    # move = comms.MOVE_CENTER # stop moving while confirming face
                     frames_w_target += 1
                     
                     if frames_w_target > FRAMES_HELD_THRESH:

@@ -2,7 +2,7 @@
 
 // turret angle (degrees) for community cards: same spot as +90, but kept inside the
 // scan's 0 to -360 range so the turret never swings more than one turn (wires)
-#define BOARD_ANGLE_DEG -270
+#define BOARD_ANGLE_DEG -0
 #define DISPENSE_ORIGINAL_POSITION 0U
 #define DISPENSE_FORWARD_POSITION 170U
 
@@ -30,7 +30,7 @@ void deal_holdem(fsm_ctxt_t *context) {
     for (uint8_t round = 0; round < 2; ++round) {
         for (uint8_t i = 0; i < context->num_players && i < context->players_found; ++i) {
             turn_to_player(context, context->player_angles[i]);
-            deal_one_card(context, 0.3f);
+            deal_one_card(context, 0.5f);
         }
     }
     stop_flywheel(context);
@@ -40,35 +40,35 @@ void deal_euchre(fsm_ctxt_t *context) {
     if (context->players_found < 4) return; // euchre needs 4 scanned players
     turn_to_player(context, context->player_angles[0]);
     for (uint8_t i = 0; i < 3; ++i) {
-        deal_one_card(context, 0.3f);
+        deal_one_card(context, 0.5f);
     }
     turn_to_player(context, context->player_angles[1]);
     for (uint8_t i = 0; i < 2; ++i) {
-        deal_one_card(context, 0.3f);
+        deal_one_card(context, 0.5f);
     }
     turn_to_player(context, context->player_angles[2]);
     for (uint8_t i = 0; i < 3; ++i) {
-        deal_one_card(context, 0.3f);
+        deal_one_card(context, 0.5f);
     }
     turn_to_player(context, context->player_angles[3]);
     for (uint8_t i = 0; i < 2; ++i) {
-        deal_one_card(context, 0.3f);
+        deal_one_card(context, 0.5f);
     }
     turn_to_player(context, context->player_angles[0]);
     for (uint8_t i = 0; i < 2; ++i) {
-        deal_one_card(context, 0.3f);
+        deal_one_card(context, 0.5f);
     }
     turn_to_player(context, context->player_angles[1]);
     for (uint8_t i = 0; i < 3; ++i) {
-        deal_one_card(context, 0.3f);
+        deal_one_card(context, 0.5f);
     }
     turn_to_player(context, context->player_angles[2]);
     for (uint8_t i = 0; i < 2; ++i) {
-        deal_one_card(context, 0.3f);
+        deal_one_card(context, 0.5f);
     }
     turn_to_player(context, context->player_angles[3]);
     for (uint8_t i = 0; i < 3; ++i) {
-        deal_one_card(context, 0.3f);
+        deal_one_card(context, 0.5f);
     }
     stop_flywheel(context);
 }
@@ -76,19 +76,19 @@ void deal_euchre(fsm_ctxt_t *context) {
 void deal_flop(fsm_ctxt_t *context) {
     stepper_reposition(context->turret, BOARD_ANGLE_DEG, STEP_DELAY_MS);
     for (uint8_t i = 0; i < 3; ++i) {
-        deal_one_card(context, 0.1f);
+        deal_one_card(context, 0.5f);
     }
     stop_flywheel(context);
 }
 
 void deal_turn(fsm_ctxt_t *context) {
     stepper_reposition(context->turret, BOARD_ANGLE_DEG, STEP_DELAY_MS);
-    deal_one_card(context, 0.1f);
+    deal_one_card(context, 0.5f);
     stop_flywheel(context);
 }
 
 void deal_river(fsm_ctxt_t *context) {
     stepper_reposition(context->turret, BOARD_ANGLE_DEG, STEP_DELAY_MS);
-    deal_one_card(context, 0.1f);
+    deal_one_card(context, 0.5f);
     stop_flywheel(context);
 }

@@ -135,8 +135,11 @@ state_t state_scan_follow_run(fsm_ctxt_t *ctxt) {
             NHD_LCD_SetCursor(0,7);
             NHD_LCD_PrintUint8(ctxt->players_found);
             NHD_LCD_Print("found!");
+        } else if (in->skip) {
+            NHD_LCD_Clear();
+            NHD_LCD_Print("Skipping...");
         }
-            
+
         ctxt->advance_start = step_pos;
         ctxt->to_rpi.reset = true;
         return STATE_SCAN_ADVANCE;

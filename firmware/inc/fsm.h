@@ -28,11 +28,11 @@
 
 // wait after each turret step in ms (sets the turn speed: 10 ms = 100 steps/s = 180 deg/s
 // at the motor, divided by TURRET_GEAR_RATIO at the turret); tune on hardware
-#define STEP_DELAY_MS 10U
+#define STEP_DELAY_MS 8U
 
 // turning toward a face: wait after each step in ms, for Pi speed levels 0 (slowest)
 // to 3 (fastest). Scanning and advancing use STEP_DELAY_MS.
-#define TRACK_STEP_DELAYS_MS {60U, 30U, 20U, 10U}
+#define TRACK_STEP_DELAYS_MS {60U, 30U, 20U, 8U}
 
 // states, run by fsm_step
 
