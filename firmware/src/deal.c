@@ -3,6 +3,8 @@
 // turret angle (degrees) for community cards: same spot as +90, but kept inside the
 // scan's 0 to -360 range so the turret never swings more than one turn (wires)
 #define BOARD_ANGLE_DEG -270
+#define DISPENSE_ORIGINAL_POSITION 0U
+#define DISPENSE_FORWARD_POSITION 170U
 
 void stop_flywheel(fsm_ctxt_t *context) {
     dc_motor_set_duty_cycle(&(context->flywheel), 0.0f);
@@ -12,8 +14,9 @@ static void deal_one_card(fsm_ctxt_t * context, float distance) {
     int card_spin_delay = 100;
     dc_motor_set_duty_cycle(&(context->flywheel), distance);
     XMC_Delay(500);
-    // turn 170 deg forward from where it is (always the same direction, no back-and-forth)
-    stepper_reposition(context->card_dispenser, stepper_get_position_degrees(context->card_dispenser) + 170, STEP_DELAY_MS);
+    stepper_reposition(context->card_dispenser, DISPENSE_ORIGINAL_POSITION, STEP_DELAY_MS);
+    XMC_Delay(card_spin_delay);
+    stepper_reposition(context->card_dispenser, DISPENSE_FORWARD_POSITION, STEP_DELAY_MS);
     XMC_Delay(card_spin_delay);
 }
 
