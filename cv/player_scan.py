@@ -14,10 +14,8 @@ CENTER_MARGIN = 0.10
 CONFIRM_MARGIN = 0.20
 
 # turn speed while centering: slow near center, fast when the face is at least
-# FAST_THRESHOLD (fraction of frame width) from center. The values are the XMC's
-# speed levels 0-3 (index into TRACK_STEP_DELAYS_MS in fsm.h)
-SPEED_SLOW = 0
-SPEED_FAST = 3
+# FAST_THRESHOLD (fraction of frame width) from center. The XMC sets the actual
+# speeds (TRACK_STEP_DELAY_SLOW_MS / _FAST_MS in fsm.h)
 FAST_THRESHOLD = 0.20
 
 FRAMES_HELD_THRESH = 5
@@ -70,7 +68,7 @@ def find_target(faces, target_x):
 
 # turn speed for a face this far from screen center
 def speed_level(offset):
-    return SPEED_FAST if offset >= FAST_THRESHOLD else SPEED_SLOW
+    return comms.SPEED_FAST if offset >= FAST_THRESHOLD else comms.SPEED_SLOW
 
 
 
@@ -133,7 +131,7 @@ with FaceDetector.create_from_options(fd_options) as fd, GestureRecognizer.creat
 
         #set outputs low at start of loop
         move = comms.MOVE_NONE
-        speed = 0
+        speed = comms.SPEED_SLOW
         player = 0
         skip = 0
 

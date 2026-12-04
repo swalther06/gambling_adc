@@ -30,9 +30,10 @@
 // at the motor, divided by TURRET_GEAR_RATIO at the turret); tune on hardware
 #define STEP_DELAY_MS 8U
 
-// turning toward a face: wait after each step in ms, for Pi speed levels 0 (slowest)
-// to 3 (fastest). Scanning and advancing use STEP_DELAY_MS.
-#define TRACK_STEP_DELAYS_MS {60U, 30U, 20U, 8U}
+// turning toward a face: wait after each step in ms, for the Pi's slow and fast speeds
+// (slow when the face is near center). Scanning and advancing use STEP_DELAY_MS.
+#define TRACK_STEP_DELAY_SLOW_MS 60U
+#define TRACK_STEP_DELAY_FAST_MS 8U
 
 // states, run by fsm_step
 

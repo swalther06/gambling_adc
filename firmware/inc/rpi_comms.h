@@ -17,11 +17,15 @@
 #define RPI_MOVE_RIGHT  2U
 #define RPI_MOVE_CENTER 3U // target centered: hold
 
+// values of the 2-bit speed field (turn speed toward a face)
+#define RPI_SPEED_SLOW  0U
+#define RPI_SPEED_FAST  1U
+
 typedef struct {
     uint8_t left;
     uint8_t right;
     uint8_t center;
-    uint8_t speed;  // 0 (slowest) to 3 (fastest), meaningful when left or right is set
+    uint8_t speed;  // RPI_SPEED_SLOW or RPI_SPEED_FAST, meaningful when left or right is set
     uint8_t player;
     uint8_t skip;
 } rpi_inp_t;
