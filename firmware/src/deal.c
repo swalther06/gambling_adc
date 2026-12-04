@@ -29,7 +29,7 @@ static void turn_to_player(fsm_ctxt_t *context, int64_t angle) {
 void deal_holdem(fsm_ctxt_t *context) {
     for (uint8_t round = 0; round < 2; ++round) {
         for (uint8_t i = 0; i < context->num_players; ++i) {
-            turn_to_player(context, context->player_angles[i]);
+            turn_to_player(context, context->final_positions[i]);
             deal_one_card(context, 0.3f);
         }
     }
@@ -38,35 +38,35 @@ void deal_holdem(fsm_ctxt_t *context) {
 
 void deal_euchre(fsm_ctxt_t *context) {
     if (context->players_found < 4) return; // euchre needs 4 scanned players
-    turn_to_player(context, context->player_angles[0]);
+    turn_to_player(context, context->final_positions[0]);
     for (uint8_t i = 0; i < 3; ++i) {
         deal_one_card(context, 0.3f);
     }
-    turn_to_player(context, context->player_angles[1]);
+    turn_to_player(context, context->final_positions[1]);
     for (uint8_t i = 0; i < 2; ++i) {
         deal_one_card(context, 0.3f);
     }
-    turn_to_player(context, context->player_angles[2]);
+    turn_to_player(context, context->final_positions[2]);
     for (uint8_t i = 0; i < 3; ++i) {
         deal_one_card(context, 0.3f);
     }
-    turn_to_player(context, context->player_angles[3]);
+    turn_to_player(context, context->final_positions[3]);
     for (uint8_t i = 0; i < 2; ++i) {
         deal_one_card(context, 0.3f);
     }
-    turn_to_player(context, context->player_angles[0]);
+    turn_to_player(context, context->final_positions[0]);
     for (uint8_t i = 0; i < 2; ++i) {
         deal_one_card(context, 0.3f);
     }
-    turn_to_player(context, context->player_angles[1]);
+    turn_to_player(context, context->final_positions[1]);
     for (uint8_t i = 0; i < 3; ++i) {
         deal_one_card(context, 0.3f);
     }
-    turn_to_player(context, context->player_angles[2]);
+    turn_to_player(context, context->final_positions[2]);
     for (uint8_t i = 0; i < 2; ++i) {
         deal_one_card(context, 0.3f);
     }
-    turn_to_player(context, context->player_angles[3]);
+    turn_to_player(context, context->final_positions[3]);
     for (uint8_t i = 0; i < 3; ++i) {
         deal_one_card(context, 0.3f);
     }
