@@ -349,8 +349,6 @@ state_t state_compute_positions_run(fsm_ctxt_t *ctxt) {
     }
 
     // fill in all other positions
-    // ideal next position is exactly 200 / num_player
-    // steps away.
     bool angle_found = false;
     int64_t ideal_next_position;
     int64_t ideal_spacing = (int64_t)(rev_steps / (float)(ctxt->num_players));

@@ -17,7 +17,7 @@ buttons_t buttons_read(void){
     bool raw_misdeal = (XMC_GPIO_GetInput(P5_6) == 0);
 
     /* Debounce when any button is pressed */
-    if (raw_up || raw_mid || raw_down) {
+    if (raw_up || raw_mid || raw_down || raw_misdeal) {
         XMC_Delay(20);
         raw_up   = (XMC_GPIO_GetInput(P5_0) == 0);
         raw_mid  = (XMC_GPIO_GetInput(P5_2) == 0);
