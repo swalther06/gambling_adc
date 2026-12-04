@@ -28,7 +28,7 @@ static void turn_to_player(fsm_ctxt_t *context, int64_t angle) {
 
 void deal_holdem(fsm_ctxt_t *context) {
     for (uint8_t round = 0; round < 2; ++round) {
-        for (uint8_t i = 0; i < context->num_players && i < context->players_found; ++i) {
+        for (uint8_t i = 0; i < context->num_players; ++i) {
             turn_to_player(context, context->player_angles[i]);
             deal_one_card(context, 0.3f);
         }

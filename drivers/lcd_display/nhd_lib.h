@@ -6,6 +6,7 @@
 
 /* Update this macro to match your Device Configurator UART peripheral name */
 #define LCD_UART_HW   XMC_UART1_CH0
+#define ARROW_CHAR 0x7E
 
 void NHD_LCD_Init(void);
 void NHD_LCD_Clear(void);
