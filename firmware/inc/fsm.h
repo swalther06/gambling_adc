@@ -47,6 +47,12 @@ typedef enum {
     STATE_SCAN_FOLLOW,  // scanning / turning toward a face, as the Pi says; goes to READY after a full rotation
     STATE_SCAN_ADVANCE, // moving past a player or bystander
 
+    // mismatch in expected number of players and detected number of players
+    STATE_CONFIRM_NUM_PLAYERS,
+    STATE_MISMATCH_IN_NUM_PLAYERS,
+    STATE_COMPUTE_POSITIONS,
+    STATE_SELECT_NEW_NUM_PLAYERS,
+
     STATE_READY,
     STATE_DEAL,
     STATE_IDLE,
@@ -68,6 +74,8 @@ typedef struct {
     // game config
     bool is_holdem;
     uint8_t num_players;    // chosen in the CONFIG menu
+                            // this is source of truth for number of players
+                            // that are in the game
 
     // Pi link
     rpi_inp_t from_rpi;
@@ -83,7 +91,8 @@ typedef struct {
     // player scan
     int64_t start_step_pos;
     int64_t advance_start;
-    int64_t player_angles[MAX_PLAYERS]; // step position of each player found
+    int64_t raw_positions[MAX_PLAYERS]; // step position of each player found by CV (NOT degrees!)
+    int64_t final_positions[MAX_PLAYERS]; // array of actual step positions used by the dealer
     int players_found;
     // TODO add more
 
@@ -95,6 +104,10 @@ state_t state_scan_delay_run(fsm_ctxt_t *ctxt);
 state_t state_scan_idle_run(fsm_ctxt_t *ctxt);
 state_t state_scan_follow_run(fsm_ctxt_t *ctxt);
 state_t state_scan_advance_run(fsm_ctxt_t *ctxt);
+state_t state_confirm_num_players_run(fsm_ctxt_t *ctxt);
+state_t state_mismatch_in_num_players_run(fsm_ctxt_t *ctxt);
+state_t state_compute_positions_run(fsm_ctxt_t *ctxt);
+state_t state_select_new_num_players_run(fsm_ctxt_t *ctxt);
 state_t state_ready_run(fsm_ctxt_t *ctxt);
 state_t state_deal_run(fsm_ctxt_t *ctxt);
 state_t state_idle_run(fsm_ctxt_t *ctxt);

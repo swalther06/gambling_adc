@@ -21,43 +21,13 @@ static uint32_t track_step_delay_ms(uint8_t speed) {
     return (speed == RPI_SPEED_FAST) ? TRACK_STEP_DELAY_FAST_MS : TRACK_STEP_DELAY_SLOW_MS;
 }
 
-
-state_t state_config_run(fsm_ctxt_t *ctxt) {
-    NHD_LCD_Init();
-    NHD_LCD_Print("Select Game:");
-    NHD_LCD_SetCursor(1,0);
-    NHD_LCD_PutByte(0x7E);
-    NHD_LCD_Print("Texas Hold'em");
-    NHD_LCD_SetCursor(2,0);
-    NHD_LCD_Print(" Euchre");
-
-    while(1){
-        buttons_t b = buttons_read();
-        if(b.up_pressed){
-            if(!ctxt->is_holdem){
-                NHD_LCD_SetCursor(1,0);
-                NHD_LCD_PutByte(0x7E);
-                NHD_LCD_SetCursor(2,0);
-                NHD_LCD_PutChar(' ');
-                ctxt->is_holdem = true;
-            }
-        }
-
-        if(b.middle_pressed){
-            break;
-        }
-
-        if(b.down_pressed){
-            if(ctxt->is_holdem){
-                NHD_LCD_SetCursor(1,0);
-                NHD_LCD_PutChar(' ');
-                NHD_LCD_SetCursor(2,0);
-                NHD_LCD_PutByte(0x7E);
-                ctxt->is_holdem = false;
-            }
-        }
+static void copy_raw_into_final(fsm_ctxt_t *ctxt) {
+    for (uint8_t i = 0; i < ctxt->num_players; ++i) {
+        ctxt->final_positions[i] = ctxt->raw_positions[i];
     }
+}
 
+static void select_num_players(fsm_ctxt_t *ctxt) {
     NHD_LCD_Clear();
     NHD_LCD_Print("Select # of Players:");
     NHD_LCD_SetCursor(1,1);
@@ -84,6 +54,46 @@ state_t state_config_run(fsm_ctxt_t *ctxt) {
             NHD_LCD_PrintUint8(ctxt->num_players);
         }
     }
+}
+
+state_t state_config_run(fsm_ctxt_t *ctxt) {
+    NHD_LCD_Init();
+    NHD_LCD_Print("Select Game:");
+    NHD_LCD_SetCursor(1,0);
+    NHD_LCD_PutByte(ARROW_CHAR);
+    NHD_LCD_Print("Texas Hold'em");
+    NHD_LCD_SetCursor(2,0);
+    NHD_LCD_Print(" Euchre");
+
+    while(1){
+        buttons_t b = buttons_read();
+        if(b.up_pressed){
+            if(!ctxt->is_holdem){
+                NHD_LCD_SetCursor(1,0);
+                NHD_LCD_PutByte(ARROW_CHAR);
+                NHD_LCD_SetCursor(2,0);
+                NHD_LCD_PutChar(' ');
+                ctxt->is_holdem = true;
+            }
+        }
+
+        if(b.middle_pressed){
+            break;
+        }
+
+        if(b.down_pressed){
+            if(ctxt->is_holdem){
+                NHD_LCD_SetCursor(1,0);
+                NHD_LCD_PutChar(' ');
+                NHD_LCD_SetCursor(2,0);
+                NHD_LCD_PutByte(ARROW_CHAR);
+                ctxt->is_holdem = false;
+            }
+        }
+    }
+
+    select_num_players(ctxt);
+
     return STATE_SCAN_DELAY;
 }
 
@@ -123,7 +133,15 @@ state_t state_scan_follow_run(fsm_ctxt_t *ctxt) {
         ctxt->to_rpi.enable = false; // Pi turns its camera off
         write_rpi(&ctxt->to_rpi); // send now because next states are blocking
         stepper_reposition(ctxt->turret, 0, STEP_DELAY_MS);
-        return STATE_READY;
+
+        if (ctxt->players_found != ctxt->num_players) {
+            return STATE_MISMATCH_IN_NUM_PLAYERS;
+        }
+        
+        else {
+            copy_raw_into_final(ctxt);
+            return STATE_CONFIRM_NUM_PLAYERS;
+        }
     }
 
     // from_rpi holds the last message received, so between Pi messages
@@ -132,7 +150,7 @@ state_t state_scan_follow_run(fsm_ctxt_t *ctxt) {
 
     if (in->player || in->skip) {
         if (in->player && ctxt->players_found < MAX_PLAYERS){
-            ctxt->player_angles[ctxt->players_found++] = step_pos;
+            ctxt->raw_positions[ctxt->players_found++] = step_pos;
             NHD_LCD_Clear();
             NHD_LCD_Print("Player");
             NHD_LCD_SetCursor(0,7);
@@ -177,6 +195,203 @@ state_t state_scan_advance_run(fsm_ctxt_t *ctxt) {
 
     ctxt->to_rpi.reset = false;
     return STATE_SCAN_FOLLOW;
+}
+
+state_t state_confirm_num_players_run(fsm_ctxt_t *ctxt) {
+    NHD_LCD_Clear();
+    NHD_LCD_SetCursor(0, 0);
+    NHD_LCD_Print("Play with ");
+    NHD_LCD_PrintUint8(ctxt->num_players);
+    NHD_LCD_Print("players?");
+    NHD_LCD_SetCursor(1, 1);
+    NHD_LCD_Print("Y-let's run it!");
+    NHD_LCD_SetCursor(2, 1);
+    NHD_LCD_Print("N-change # players");
+    
+    // By default, we assume player doesn't
+    // want to change number of players
+    NHD_LCD_SetCursor(1, 0);
+    NHD_LCD_PutByte(ARROW_CHAR);
+    bool change_num_players = false;
+
+    while(1) {
+        buttons_t b = buttons_read();
+        
+        // up selects that the player wants to
+        // use the displayed number of players
+        if (b.up_pressed) {
+            if (change_num_players) {
+                NHD_LCD_SetCursor(1, 0);
+                NHD_LCD_PutByte(ARROW_CHAR);
+                NHD_LCD_SetCursor(2, 0);
+                NHD_LCD_PutChar(' ');
+                change_num_players = false;
+            }
+        }
+
+        // middle chooses whatever selection cursor points to
+        else if (b.middle_pressed) {
+            break;
+        }
+
+        // down selects that the player wants
+        // to change the number of players
+        else if (b.down_pressed) {
+            // number of players is always 4 for euchre
+            // so you can only change num players if in hold em
+            if(!change_num_players && ctxt->is_holdem) {
+                NHD_LCD_SetCursor(2, 0);
+                NHD_LCD_PutByte(ARROW_CHAR);
+                NHD_LCD_SetCursor(1, 0);
+                NHD_LCD_PutChar(' ');
+                change_num_players = true;
+            }
+        }
+    }
+
+    if (change_num_players) {
+        return STATE_SELECT_NEW_NUM_PLAYERS;
+    }
+    else {
+        return STATE_READY;
+    }
+}
+
+
+state_t state_mismatch_in_num_players_run(fsm_ctxt_t *ctxt) {
+    NHD_LCD_Clear();
+    NHD_LCD_SetCursor(0, 0);
+    NHD_LCD_Print("Num players mismatch");
+    NHD_LCD_SetCursor(1, 1);
+    NHD_LCD_Print("Expected: ");
+    NHD_LCD_PrintUint8(ctxt->num_players);
+    NHD_LCD_SetCursor(2, 1);
+    NHD_LCD_Print("CV found: ");
+    NHD_LCD_PrintUint8(ctxt->players_found);
+    NHD_LCD_SetCursor(3, 0);
+    NHD_LCD_Print("Select 1 of above");
+
+    
+    // By default, we assume player wants to use
+    // the number of expected players
+    NHD_LCD_SetCursor(1, 0);
+    NHD_LCD_PutByte(ARROW_CHAR);
+    bool cv_is_right = false;
+
+    while(1) {
+        buttons_t b = buttons_read();
+        
+        // up selects that the player wants to
+        // use the expected number of players
+        if (b.up_pressed) {
+            if (cv_is_right) {
+                NHD_LCD_SetCursor(1, 0);
+                NHD_LCD_PutByte(ARROW_CHAR);
+                NHD_LCD_SetCursor(2, 0);
+                NHD_LCD_PutChar(' ');
+                cv_is_right = false;
+            }
+        }
+
+        // middle chooses whatever selection cursor points to
+        else if (b.middle_pressed) {
+            break;
+        }
+
+        // down selects that the player wants
+        // to use the number of players found by CV
+        else if (b.down_pressed) {
+            // number of players is always 4 for euchre
+            // so you can only trust CV if we're not playing euchre
+            // and if CV found a valid number of players
+            if(!cv_is_right && ctxt->is_holdem &&
+               ctxt->players_found >= MIN_HOLDEM_PLAYERS &&
+               ctxt->players_found <= MAX_HOLDEM_PLAYERS) {
+                NHD_LCD_SetCursor(2, 0);
+                NHD_LCD_PutByte(ARROW_CHAR);
+                NHD_LCD_SetCursor(1, 0);
+                NHD_LCD_PutChar(' ');
+                cv_is_right = true;
+            }
+        }
+    }
+
+    if (cv_is_right) {
+        ctxt->num_players = ctxt->players_found;
+        // directly copy raw positions into final positions
+        copy_raw_into_final(ctxt);
+        return STATE_CONFIRM_NUM_PLAYERS;
+    }
+
+    // if the player wants to use the expected number of players
+    else {
+        return STATE_COMPUTE_POSITIONS;
+    }
+}
+
+static int64_t standard_step(int64_t step_pos, int64_t rev_steps) {
+    step_pos = step_pos % rev_steps;
+    if (step_pos < 0) {step_pos += rev_steps;}
+    return step_pos;
+}
+
+state_t state_compute_positions_run(fsm_ctxt_t *ctxt) {
+    int64_t rev_steps = stepper_get_revolution_steps(ctxt->turret); // gearbox adjusted
+    NHD_LCD_Clear();
+    NHD_LCD_SetCursor(0, 0);
+    NHD_LCD_PrintWrapped("Computing estimated player positions...");
+
+    int64_t new_positions[MAX_PLAYERS];
+    int8_t curr_index = 1;
+
+    // find the first position
+    if (ctxt->players_found > 0) {
+        new_positions[0] = ctxt->raw_positions[0];
+    }
+
+    // if no players found
+    else {
+        new_positions[0] = 0;
+    }
+
+    // fill in all other positions
+    bool angle_found = false;
+    int64_t ideal_next_position;
+    int64_t ideal_spacing = (int64_t)(rev_steps / (float)(ctxt->num_players));
+    int64_t dist_from_anchor;
+    for (uint8_t i = 1; i < ctxt->num_players; ++i) {
+        dist_from_anchor = (i * rev_steps / ctxt->num_players);
+        ideal_next_position = standard_step(new_positions[0] + dist_from_anchor, rev_steps);
+        for (uint8_t j = 0; j < ctxt->players_found; ++j) {
+            int64_t difference_from_ideal = llabs(standard_step(ctxt->raw_positions[j], rev_steps) - ideal_next_position);
+
+            // account for wrapping
+            if (difference_from_ideal > rev_steps / 2) {
+                difference_from_ideal = rev_steps - difference_from_ideal;
+            }
+
+            if (difference_from_ideal < ideal_spacing / 2) {
+                    new_positions[curr_index++] = ctxt->raw_positions[j];
+                    angle_found = true;
+                    break;
+            }
+        }
+        if (!angle_found) {
+            new_positions[curr_index++] = ctxt->start_step_pos + standard_step(ideal_next_position - ctxt->start_step_pos, rev_steps); // CCW scan: start_step_pos = scan end, scan covered [end, end+rev]
+        }
+        angle_found = false;
+    }
+
+    for (uint8_t i = 0; i < ctxt->num_players; ++i) {
+        ctxt->final_positions[i] = new_positions[i];
+    }
+
+    return STATE_CONFIRM_NUM_PLAYERS;
+}
+
+state_t state_select_new_num_players_run(fsm_ctxt_t *ctxt) {
+    select_num_players(ctxt);
+    return STATE_COMPUTE_POSITIONS;
 }
 
 state_t state_ready_run(fsm_ctxt_t *ctxt) {
@@ -391,22 +606,26 @@ state_t state_eject_deck_run(fsm_ctxt_t *ctxt) {
 typedef state_t (*state_fn)(fsm_ctxt_t *);
 
 static const state_fn state_table[STATE_COUNT] = {
-    [STATE_CONFIG]          = state_config_run,
-    [STATE_SCAN_DELAY]      = state_scan_delay_run,
-    [STATE_SCAN_IDLE]       = state_scan_idle_run,
-    [STATE_SCAN_FOLLOW]     = state_scan_follow_run,
-    [STATE_SCAN_ADVANCE]    = state_scan_advance_run,
-    [STATE_READY]           = state_ready_run,
-    [STATE_DEAL]            = state_deal_run,
-    [STATE_IDLE]            = state_idle_run,
-    [STATE_NEXT_HAND]       = state_next_hand_run,
-    [STATE_FLOP]            = state_flop_run,
-    [STATE_TURN]            = state_turn_run,
-    [STATE_RIVER]           = state_river_run,
-    [STATE_DEAL_X_FLOP]     = state_deal_x_flop_run,
-    [STATE_DEAL_X_TURN]     = state_deal_x_turn_run,
-    [STATE_DEAL_X_RIVER]    = state_deal_x_river_run,
-    [STATE_EJECT_DECK]      = state_eject_deck_run,
+    [STATE_CONFIG]                  = state_config_run,
+    [STATE_SCAN_DELAY]              = state_scan_delay_run,
+    [STATE_SCAN_IDLE]               = state_scan_idle_run,
+    [STATE_SCAN_FOLLOW]             = state_scan_follow_run,
+    [STATE_SCAN_ADVANCE]            = state_scan_advance_run,
+    [STATE_CONFIRM_NUM_PLAYERS]     = state_confirm_num_players_run,
+    [STATE_MISMATCH_IN_NUM_PLAYERS] = state_mismatch_in_num_players_run,
+    [STATE_COMPUTE_POSITIONS]       = state_compute_positions_run,
+    [STATE_SELECT_NEW_NUM_PLAYERS]  = state_select_new_num_players_run,
+    [STATE_READY]                   = state_ready_run,
+    [STATE_DEAL]                    = state_deal_run,
+    [STATE_IDLE]                    = state_idle_run,
+    [STATE_NEXT_HAND]               = state_next_hand_run,
+    [STATE_FLOP]                    = state_flop_run,
+    [STATE_TURN]                    = state_turn_run,
+    [STATE_RIVER]                   = state_river_run,
+    [STATE_DEAL_X_FLOP]             = state_deal_x_flop_run,
+    [STATE_DEAL_X_TURN]             = state_deal_x_turn_run,
+    [STATE_DEAL_X_RIVER]            = state_deal_x_river_run,
+    [STATE_EJECT_DECK]              = state_eject_deck_run,
 };
 
 static state_t current = STATE_CONFIG;
