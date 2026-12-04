@@ -41,8 +41,62 @@
 #include "cy_utils.h"
 #include "xmc_uart.h"
 
+#include <stdio.h>
+
 #include "fsm.h"
+#include "buttons.h"
+#include "nhd_lib.h"
 //#include "SEGGER_RTT.h"
+
+// TEMPORARY: manual turret alignment before the state machine starts. Set to 0 to skip it.
+#define TURRET_ALIGN_ENABLED 1
+
+#if TURRET_ALIGN_ENABLED
+// redraws the position/step-size line of the alignment screen
+static void turret_align_show(int32_t offset, uint8_t granularity) {
+    char line[21];
+    snprintf(line, sizeof(line), "Pos:%-6ld Step:%-4u", (long)offset, (unsigned)granularity);
+    NHD_LCD_SetCursor(1, 0);
+    NHD_LCD_Print(line);
+}
+
+// up/down jog the turret by the step size, misdeal toggles the step size (1 or 10),
+// middle finishes. The finished position becomes position 0 for the state machine.
+static void turret_align(fsm_ctxt_t *ctxt) {
+    int32_t offset = 0;        // steps jogged so far (shown on screen)
+    uint8_t granularity = 1;
+
+    NHD_LCD_Init();
+    NHD_LCD_Print("Align turret");
+    NHD_LCD_SetCursor(2, 0);
+    NHD_LCD_Print("Up:+ Down:- Mid:done");
+    NHD_LCD_SetCursor(3, 0);
+    NHD_LCD_Print("Misdeal: step size");
+    turret_align_show(offset, granularity);
+
+    while (1) {
+        buttons_t b = buttons_read();
+
+        if (b.middle_pressed)
+            break;
+
+        if (b.misdeal_pressed) {
+            granularity = (granularity == 1) ? 10 : 1;
+            turret_align_show(offset, granularity);
+        }
+
+        if (b.up_pressed || b.down_pressed) {
+            direction_t dir = b.up_pressed ? DIRECTION_CW : DIRECTION_CCW; // CW counts position up
+            for (uint8_t i = 0; i < granularity; i++)
+                stepper_step(ctxt->turret, dir, STEP_DELAY_MS);
+            offset += (dir == DIRECTION_CW) ? granularity : -(int32_t)granularity;
+            turret_align_show(offset, granularity);
+        }
+    }
+
+    stepper_init(ctxt->turret); // zero the position here (also re-drives DIR/STEP/SLEEP to their idle levels)
+}
+#endif
 
 int main(void)
 {
@@ -58,6 +112,10 @@ int main(void)
     fsm_ctxt_t ctxt = {0};
     context_init(&ctxt);
     XMC_Delay(500);
+
+#if TURRET_ALIGN_ENABLED
+    turret_align(&ctxt);
+#endif
 
     // send status to the Pi every 2.5 ms rather than every loop, so its receive buffer doesn't fill up
     const uint32_t tx_interval = SystemCoreClock / 25U;
