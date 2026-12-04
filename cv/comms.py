@@ -37,6 +37,10 @@ MOVE_LEFT = 1
 MOVE_RIGHT = 2
 MOVE_CENTER = 3  # target centered: hold
 
+# values of the 2-bit speed field sent to the XMC (turn speed toward a face)
+SPEED_SLOW = 0
+SPEED_FAST = 1
+
 
 #uart
 class xmc_link():
@@ -70,7 +74,7 @@ class xmc_link():
         
 
     def uart_send_status(self, player : int, skip : int, move : int, speed : int):
-        # move is one of the MOVE_* values; speed is 0 (slowest) to 3 (fastest)
+        # move is one of the MOVE_* values; speed is SPEED_SLOW or SPEED_FAST
         byte = self.SYNC | player << 5 | skip << 4 | (move & 0b11) << 2 | (speed & 0b11)
         self.ser.write(bytes([byte]))
 

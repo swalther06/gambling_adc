@@ -16,7 +16,10 @@
 // per pass and return, so main keeps reading from and writing to the Pi between steps.
 // The other states wait on buttons and block; the turret is stopped while they run.
 
-static const uint32_t track_step_delay_ms[4] = TRACK_STEP_DELAYS_MS;
+// wait after each step while turning toward a face, for the Pi's speed (RPI_SPEED_*)
+static uint32_t track_step_delay_ms(uint8_t speed) {
+    return (speed == RPI_SPEED_FAST) ? TRACK_STEP_DELAY_FAST_MS : TRACK_STEP_DELAY_SLOW_MS;
+}
 
 static void copy_raw_into_final(fsm_ctxt_t *ctxt) {
     for (uint8_t i = 0; i < ctxt->num_players; ++i) {
@@ -153,18 +156,21 @@ state_t state_scan_follow_run(fsm_ctxt_t *ctxt) {
             NHD_LCD_SetCursor(0,7);
             NHD_LCD_PrintUint8(ctxt->players_found);
             NHD_LCD_Print("found!");
+        } else if (in->skip) {
+            NHD_LCD_Clear();
+            NHD_LCD_Print("Skipping...");
         }
-            
+
         ctxt->advance_start = step_pos;
         ctxt->to_rpi.reset = true;
         return STATE_SCAN_ADVANCE;
     }
 
-    // one step per pass; turning toward a face waits longer after each step at lower speed levels
+    // one step per pass; turning toward a face waits longer after each step at the slow speed
     if (in->left){
-        stepper_step(ctxt->turret, DIRECTION_CCW, track_step_delay_ms[in->speed & 0x3]);
+        stepper_step(ctxt->turret, DIRECTION_CCW, track_step_delay_ms(in->speed));
     } else if (in->right){
-        stepper_step(ctxt->turret, DIRECTION_CW, track_step_delay_ms[in->speed & 0x3]);
+        stepper_step(ctxt->turret, DIRECTION_CW, track_step_delay_ms(in->speed));
     } else if (in->center){
         ; // centered on a face: hold still
     } else // no target: keep scanning
