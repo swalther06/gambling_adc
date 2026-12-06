@@ -73,8 +73,6 @@ void NHD_LCD_Print(const char *str)
     }
 }
 
-#define NHD_LCD_ROWS 4
-#define NHD_LCD_COLS 20
 
 /* Prints from the top-left, moving whole words to the next row when they don't fit.
    Words longer than a row are split; text past the last row is dropped. */

@@ -37,12 +37,10 @@
 *                                                                              
 *****************************************************************************/
 
+#include "hw_config.h"
+#include "fsm.h"
 #include "cybsp.h"
 #include "cy_utils.h"
-#include "xmc_uart.h"
-
-#include "fsm.h"
-#include "SEGGER_RTT.h"
 
 int main(void)
 {
@@ -55,29 +53,23 @@ int main(void)
         CY_ASSERT(0);
     }
 
-    fsm_ctxt_t ctxt = {0};
-    context_init(&ctxt);
-    XMC_Delay(500);
-
-    // send status to the Pi every 10 ms rather than every loop, so its receive buffer doesn't fill up
-    const uint32_t tx_interval = SystemCoreClock / 100U;
-    uint32_t last_tx = DWT->CYCCNT;
-
-    for (;;)
-    {
-        ctxt.rpi_rd_valid = read_rpi(&ctxt.from_rpi);
-        fsm_step(&ctxt);
-        stepper_update(ctxt.turret); // issues steps; the loop must never block for long
-
-        uint32_t now = DWT->CYCCNT;
-        if ((uint32_t)(now - last_tx) >= tx_interval) {
-            last_tx = now;
-            write_rpi(&ctxt.to_rpi);
-        }
+    fsm_config_t config = {.turret_total_steps = TURRET_TOTAL_STEPS, 
+                           .turret_gear_ratio = TURRET_GEAR_RATIO,
+                           .eccentric_total_steps = ECCENTRIC_TOTAL_STEPS,
+                           .eccentric_gear_ratio = ECCENTRIC_GEAR_RATIO, 
+                           .flywheel_ramp_time = FLYWHEEL_RAMP_TIME_S, 
+                           .flywheel_max_duty = DBH12V_MAX_DUTY,
+                           .flywheel_pwm_frequency = DBH12V_PWM_FREQ_HZ};
+                             
+    if (!fsm_init(&config)){
+            CY_ASSERT(0);
+            while(1){}
     }
 
+    while(1){
+        fsm_step();
+    }
 
-    
 }
 
 /* [] END OF FILE */

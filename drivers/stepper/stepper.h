@@ -5,16 +5,16 @@
 #ifndef STEPPER
 #define STEPPER
 
-// Stepper rotation direction 
-// Which DIR pin level gives CW vs CCW depends on coil wiring.
+//Stepper rotation direction 
+//Which DIR pin level gives CW vs CCW depends on coil wiring.
 typedef enum : uint8_t{
     STEPPER_DIR_FWD,
     STEPPER_DIR_REV 
 } StepperDirection_t;
 
 
-// Stepper driver module (opaque handle)
-// Usage:
+//Stepper driver module (opaque handle)
+//Usage:
 //   1. Create:  stepper_t *motor = stepper_factory(DIR_PORT, DIR_PIN, 
 //                                                  STEP_PORT, STEP_PIN, 
 //                                                  SLEEP_PORT, SLEEP_PIN,
@@ -23,13 +23,13 @@ typedef enum : uint8_t{
 //   2. Init:    stepper_init(motor);   //configures GPIO and wakes driver
 //   3. Move:    stepper_reposition(motor, target, delay);
 //
-// Wiring (driver pins):
+//Wiring (driver pins):
 //   DIR:   level sets rotation direction; which level is FWD/REV depends on coil wiring
 //   STEP:  one step per rising edge (low -> high)
 //   SLEEP: high = driver awake, coils energized; low = asleep, motor turns freely
 //
-// stepper is an opaque handle. its contents are private to stepper.c.
-// Use the stepper_* functions to control it and read its state.
+//stepper is an opaque handle. its contents are private to stepper.c.
+//Use the stepper_* functions to control it and read its state.
 typedef struct stepper stepper_t;
 
 

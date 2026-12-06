@@ -1,101 +1,62 @@
-#ifndef FSM_H
-#define FSM_H
+#ifndef FSM
+#define FSM
 
-#include <stdbool.h>
-#include <stdint.h>
+#include <stdint.h> 
+#include <stdbool.h> 
 
-#include "rpi_comms.h"
-#include "stepper.h"
-#include "cycfg_pins.h"
-
-// turret stepper: motor steps per revolution, and gearbox ratio (ratio:1, so 1.0f = direct drive)
-#define TURRET_MOTOR_STEPS 200U
-#define TURRET_GEAR_RATIO  1.0f
-
-#define ADVANCE_STEP_MARGIN 10
-#define MAX_PLAYERS 16
-
-// game config limits (set in the CONFIG menu)
-#define DEFAULT_NUM_PLAYERS 4U
-#define MIN_HOLDEM_PLAYERS  2U
-#define MAX_HOLDEM_PLAYERS  22U // max number of players on one deck
-
-// turret speeds in motor steps/s (200 steps/rev, so 1 step/s = 1.8 deg/s at the motor,
-// divided by TURRET_GEAR_RATIO at the turret); starting points, tune on hardware
-#define SCAN_SPEED    80U  // no target: searching (about the old blocking loop's rate)
-#define ADVANCE_SPEED 40U  // moving past a player or bystander
-#define TRACK_SPEEDS  {8U, 20U, 40U, 80U}  // turning toward a face, for Pi speed levels 0 (slowest) to 3
+//FSM Module 
+//Usage:
+//   0. GUI: Only Name pins/peripherals configured by their driver in the configuration GUI
+//           Name and Configure pins/peripherals not configured by the driver in the configuration GUI
+//   1. Create: fsm_config_t config = {//config arguments}; 
+//   NOTE: use macros defined in hw_config.h in order to initialize struct       
+//
+//   2. Init:    if (!fsm_init(&config)) { /*error handling*/ }
+//   3. Step:    while(1){fsm_step();}
 
 
-// states, run by fsm_step
-typedef enum {
-    STATE_CONFIG,       // pick game and number of players
+//configuration struct for tunable parameters only 
+//tunable parameters: passed from main into this struct via macros defined in hw_config.h
+//hardware pins/peripherals: named in GUI and macro names used directly when calling driver fcns so they are NOT included in this struct
+//this struct is not opaque since it only holds things that should be modified externally
+typedef struct{
+    //stepper non-pin config parameters  
+    uint16_t turret_total_steps; 
+    float turret_gear_ratio; 
+    uint16_t eccentric_total_steps; 
+    float eccentric_gear_ratio; 
 
-    // player scan: one full turret rotation, recording each player's position
-    STATE_SCAN_IDLE,    // start of scan
-    STATE_SCAN_FOLLOW,  // scanning / turning toward a face, as the Pi says; goes to READY after a full rotation
-    STATE_SCAN_ADVANCE, // moving past a player or bystander
+    //dc_motor non-pin config parameters  
+    float flywheel_ramp_time; //in seconds 
+    float flywheel_max_duty;  //range [0:1]
+    float flywheel_pwm_frequency; //in Hz
 
-    STATE_READY,
-    STATE_DEAL,
-    STATE_IDLE,
-    STATE_NEXT_HAND,
-    STATE_FLOP,
-    STATE_TURN,
-    STATE_RIVER,
-    STATE_DEAL_X_FLOP,
-    STATE_DEAL_X_TURN,
-    STATE_DEAL_X_RIVER,
-    STATE_EJECT_DECK,
-    STATE_COUNT // just number of states
-} state_t;
+    //lcd_display only configures UART. This is done entirely in GUI for simplicity. 
+    //FIX: lcd_display should name in GUI (instead of hardcoding) and configure in c code.
+    //     with fix, there will be configuration members for this struct such as baud rate
 
+    //buttons only have pins to select and nothing else.
+    //FIX: pins should be named in GUI configured in c code
+    //     even with fix, there will be no configuration members for this struct 
 
-// holds current state of everything -> only instantiate 1 copy
-// and pass by pointer
-typedef struct {
-    // game config
-    bool is_holdem;
-    uint8_t num_players;    // chosen in the CONFIG menu
+    //speaker configures timers.  This is done entirely in GUI for simplicity. 
+    //FIX: speaker should name in GUI and configure in c code.
+    //     with fix, there might be configuration members
 
-    // Pi link
-    rpi_inp_t from_rpi;
-    bool rpi_rd_valid;
-    rpi_out_t to_rpi;
+    //audio is just data. no configuration needed.
 
-    stepper *turret; // opaque handle from stepper_factory
+}fsm_config_t; 
 
-    // player scan
-    int64_t start_step_pos;
-    int64_t advance_start;
-    int64_t player_angles[MAX_PLAYERS]; // step position of each player found
-    int players_found;
+//input:    pointer of configuration struct 
+//modifies: configures hardware and sets FSM's starting variables
+//returns:  returns false if config is invalid or hardware setup fails
+//          returns true if all initialization successful
+bool fsm_init(const fsm_config_t *fsm_cfg);
 
-    // TODO add more
+//input:    nothing
+//modifies: processes current state and updates state and relevant variables
+//returns:  nothing
+//NOTE:     this process may be blocking 
+void fsm_step(void); 
 
-} fsm_ctxt_t;
-
-
-state_t state_config_run(fsm_ctxt_t *ctxt);
-state_t state_scan_idle_run(fsm_ctxt_t *ctxt);
-state_t state_scan_follow_run(fsm_ctxt_t *ctxt);
-state_t state_scan_advance_run(fsm_ctxt_t *ctxt);
-state_t state_ready_run(fsm_ctxt_t *ctxt);
-state_t state_deal_run(fsm_ctxt_t *ctxt);
-state_t state_idle_run(fsm_ctxt_t *ctxt);
-state_t state_next_hand_run(fsm_ctxt_t *ctxt);
-state_t state_flop_run(fsm_ctxt_t *ctxt);
-state_t state_turn_run(fsm_ctxt_t *ctxt);
-state_t state_river_run(fsm_ctxt_t *ctxt);
-state_t state_deal_x_flop_run(fsm_ctxt_t *ctxt);
-state_t state_deal_x_turn_run(fsm_ctxt_t *ctxt);
-state_t state_deal_x_river_run(fsm_ctxt_t *ctxt);
-state_t state_eject_deck_run(fsm_ctxt_t *ctxt);
-
-// runs one step of the FSM; call every main loop iteration
-void fsm_step(fsm_ctxt_t *ctxt);
-
-void context_init(fsm_ctxt_t *ctxt);
-
-
-#endif
+#endif 

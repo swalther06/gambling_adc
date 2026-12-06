@@ -5,12 +5,17 @@
             <BlockConfig>
                 <Block location="ioss[0].port[1].pin[0]">
                     <Aliases>
-                        <Alias value="DIR"/>
+                        <Alias value="DIR0"/>
                     </Aliases>
                 </Block>
                 <Block location="ioss[0].port[1].pin[1]">
                     <Aliases>
-                        <Alias value="STEP"/>
+                        <Alias value="STEP0"/>
+                    </Aliases>
+                </Block>
+                <Block location="ioss[0].port[1].pin[2]">
+                    <Aliases>
+                        <Alias value="SLEEP0"/>
                     </Aliases>
                 </Block>
                 <Block location="ioss[0].port[1].pin[6]">
@@ -25,7 +30,17 @@
                 </Block>
                 <Block location="ioss[0].port[1].pin[8]">
                     <Aliases>
-                        <Alias value="SLEEP"/>
+                        <Alias value="DIR1"/>
+                    </Aliases>
+                </Block>
+                <Block location="ioss[0].port[1].pin[9]">
+                    <Aliases>
+                        <Alias value="STEP1"/>
+                    </Aliases>
+                </Block>
+                <Block location="ioss[0].port[1].pin[10]">
+                    <Aliases>
+                        <Alias value="SLEEP1"/>
                     </Aliases>
                 </Block>
                 <Block location="ioss[0].port[1].pin[12]">
