@@ -38,7 +38,7 @@ bool fsm_init(const fsm_config_t *fsm_cfg){
     curr_state = CONFIG_STATE; 
 
     //set inital ctxt values 
-    ctxt = (ctxt_t){.players = {0},
+    ctxt = (ctxt_t){.players = {{0}},
                     .player_count = 2,
                     .dealer_idx = 0,
                     .game = POKER_GAME,

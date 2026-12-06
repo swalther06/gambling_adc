@@ -5,14 +5,15 @@
 #include "nhd_lib.h"
 #include "buttons.h"
 #include "speaker.h"
+#include "xmc_common.h"
 #include <stdint.h>
 
 //TODO TUNE 
 #define TURRET_SCAN_STEP_DELAY_MS 10u 
-#define TURRET_DEAL_STEP_DELAY_MS 5u
-#define ECCENTRIC_STEP_DELAY_MS 10u 
-#define ECCENTRIC_DISPENSE_DEG 90
-#define COMMUNITY_DISTANCE_MM 50
+#define TURRET_DEAL_STEP_DELAY_MS 3u
+#define ECCENTRIC_STEP_DELAY_MS 7u 
+#define ECCENTRIC_DISPENSE_DEG 170
+#define COMMUNITY_DISTANCE_MM 70
 #define BOARD_OFFSETS_DEG 10
 
 typedef enum : uint8_t{
@@ -110,19 +111,25 @@ static float distance_to_duty(uint16_t dis){
     return dis / 300.0f;  //TODO CALIBRATE
 }
 
+static int64_t wrap_deg(int64_t deg){
+    int64_t wrapped = deg % 360;                    
+    return (wrapped < 0) ? wrapped + 360 : wrapped; 
+}
+
 //sets flywheel speed for dis, turns to ang degrees, and dispenses one card
 //NOTE: the flywheel does NOT stop after this function returns. must be explicitly stopped
+//      the angle is wrapped into [0,360] 
 static void deal_card(ctxt_t *ctx, int64_t ang, uint16_t dis){
     float target_duty = distance_to_duty(dis); 
     dc_motor_set_duty_cycle(&ctx->flywheel, target_duty); 
 
-    stepper_reposition(ctx->turret, ang, TURRET_DEAL_STEP_DELAY_MS); 
+    stepper_reposition(ctx->turret, wrap_deg(ang), TURRET_DEAL_STEP_DELAY_MS); 
 
     //TODO ADD BREAK BEAM CODE 
     stepper_reposition(ctx->eccentric, ECCENTRIC_DISPENSE_DEG, ECCENTRIC_STEP_DELAY_MS);
+    XMC_Delay(100);
     stepper_reposition(ctx->eccentric, 0, ECCENTRIC_STEP_DELAY_MS); 
 }
-
 
 //state functions 
 
@@ -144,16 +151,17 @@ void config_state(ctxt_t *ctx){
 }
 
 bool scan_state(ctxt_t *ctx){
+    //MAKE SURE TO NEVER TRUN MORE THAN 360
     //scan for people 
 
     //determine distance and angle of players 
 
     //return true if actual == detected
-
+    
     //DUMMY IMPLEMENTATION 
     for(uint8_t i = 0; i < ctx->player_count; ++i){
-        ctx->players[i].angular_position = (int64_t)i * 360 / ctx->player_count;
-        ctx->players[i].linear_distance  = 100; 
+        ctx->players[i].angular_position = (int64_t)i * 180 / ctx->player_count;
+        ctx->players[i].linear_distance  = 150; 
     }
     return true; 
 }
@@ -178,6 +186,7 @@ void deal_players_state(ctxt_t *ctx){
         }
     }
 
+    XMC_Delay(1000); //for cards that need time to catch onto flywheel
     dc_motor_set_duty_cycle(&ctx->flywheel, 0.0f);
 }
 
@@ -207,8 +216,9 @@ input_t flop_state(ctxt_t *ctx){
     NHD_LCD_Clear();
     NHD_LCD_PrintWrapped("Dealing Flop..."); 
     for(uint8_t i = 0; i < 3; ++i){
-        deal_card(ctx, ctx->players[ctx->dealer_idx].angular_position, COMMUNITY_DISTANCE_MM);
+        deal_card(ctx, ctx->players[ctx->dealer_idx].angular_position, COMMUNITY_DISTANCE_MM); 
     }
+    XMC_Delay(1000); //for cards that need time to catch onto flywheel
     dc_motor_set_duty_cycle(&ctx->flywheel, 0.0f);
 
     //wait for button press decision
@@ -247,6 +257,7 @@ input_t turn_state(ctxt_t *ctx){
     NHD_LCD_Clear();
     NHD_LCD_PrintWrapped("Dealing Turn..."); 
     deal_card(ctx, ctx->players[ctx->dealer_idx].angular_position, COMMUNITY_DISTANCE_MM);
+    XMC_Delay(1000); //for cards that need time to catch onto flywheel
     dc_motor_set_duty_cycle(&ctx->flywheel, 0.0f);
 
     //wait for button press decision
@@ -283,6 +294,7 @@ void river_state(ctxt_t *ctx){
     NHD_LCD_Clear();
     NHD_LCD_PrintWrapped("Dealing River..."); 
     deal_card(ctx, ctx->players[ctx->dealer_idx].angular_position, COMMUNITY_DISTANCE_MM);
+    XMC_Delay(1000); //for cards that need time to catch onto flywheel
     dc_motor_set_duty_cycle(&ctx->flywheel, 0.0f);
 
     static const char* const input_options[] = {"Next Hand"};
@@ -297,6 +309,7 @@ void river_x_times_state(ctxt_t *ctx){
         int64_t board_offset = board * BOARD_OFFSETS_DEG;
         deal_card(ctx, ctx->players[ctx->dealer_idx].angular_position + board_offset, COMMUNITY_DISTANCE_MM);
     }
+    XMC_Delay(1000); //for cards that need time to catch onto flywheel
     dc_motor_set_duty_cycle(&ctx->flywheel, 0.0f);
 
     static const char* const input_options[] = {"Next Hand"};
