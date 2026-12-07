@@ -11,6 +11,8 @@
 #include "cy_utils.h"
 #include "cycfg_dmas.h"
 
+#include <stdlib.h>
+
 // fsm_step runs one state per main loop pass.
 // The scan states (STATE_SCAN_*) take at most one turret step (blocking, STEP_DELAY_MS)
 // per pass and return, so main keeps reading from and writing to the Pi between steps.
