@@ -18,11 +18,15 @@
 
 #define LIDAR07_RESP_HEADER          0xFA
 #define LIDAR07_CMD_START_STOP       0xE0
+#define LIDAR07_CMD_READ_VERSION     0x43
 #define LIDAR07_RESP_DATA_LEN        16
-#define LIDAR07_RESP_CRC_OFFSET      20
+#define LIDAR07_VERSION_DATA_LEN     4
+#define LIDAR07_VERSION_RESP_BYTES   12   // 4 header + 4 data + 4 CRC
+#define LIDAR07_SELF_TEST_TRIES      3
 
 #define LIDAR07_RESP_CMD_OFFSET      1
 #define LIDAR07_RESP_LEN_OFFSET      2
+#define LIDAR07_RESP_DATA_OFFSET     4
 #define LIDAR07_RESP_DIST_OFFSET     4
 #define LIDAR07_RESP_AMP_OFFSET      8
 
@@ -40,6 +44,8 @@ struct lidar07_t {
 
 static lidar07_t lidars[MAX_NUM_LIDAR07];
 static uint8_t num_lidars = 0;
+
+static lidar07_err_t lidar07_self_test(lidar07_t *lidar);
 
 // UART config as specified in lidar07's datasheet
 static const XMC_UART_CH_CONFIG_t lidar07_uart_config = {
@@ -114,8 +120,13 @@ lidar07_err_t lidar07_init(const lidar07_config_t *cfg, lidar07_t **lidar) {
 
     lidar07_hardware_init(cfg);
 
-    lidars[num_lidars].config = cfg;
-    
+    lidars[num_lidars].config = cfg;   // self test needs the config
+
+    lidar07_err_t status = lidar07_self_test(&lidars[num_lidars]);
+    if (status != LIDAR07_OK) {
+        return status;
+    }
+
     lidars[num_lidars].initialized = true;
     *lidar = &lidars[num_lidars];
     ++num_lidars;
@@ -166,18 +177,29 @@ static uint32_t bytes_to_u32(const uint8_t * const b) {
     return (uint32_t)b[0] | ((uint32_t)b[1] << 8) | ((uint32_t)b[2] << 16) | ((uint32_t)b[3] << 24);
 }
 
-static lidar07_err_t lidar07_validate_response(const uint8_t * const resp) {
+// checks header, echoed CMD, data length, and CRC for any reply
+static lidar07_err_t lidar07_check_frame(const uint8_t * const resp, uint8_t expected_cmd, uint16_t expected_data_len) {
+    uint32_t crc_offset = LIDAR07_RESP_DATA_OFFSET + expected_data_len;
+
     if (resp[0] != LIDAR07_RESP_HEADER) {
         return LIDAR07_ERR_BAD_HEADER;
     }
-    if (resp[LIDAR07_RESP_CMD_OFFSET] != LIDAR07_CMD_START_STOP) {
+    if (resp[LIDAR07_RESP_CMD_OFFSET] != expected_cmd) {
         return LIDAR07_ERR_BAD_CMD;
     }
-    if (bytes_to_u16(resp + LIDAR07_RESP_LEN_OFFSET) != LIDAR07_RESP_DATA_LEN) {
+    if (bytes_to_u16(resp + LIDAR07_RESP_LEN_OFFSET) != expected_data_len) {
         return LIDAR07_ERR_BAD_LENGTH;
     }
-    if (compute_CRC32(resp, LIDAR07_RESP_CRC_OFFSET) != bytes_to_u32(resp + LIDAR07_RESP_CRC_OFFSET)) {
+    if (compute_CRC32(resp, crc_offset) != bytes_to_u32(resp + crc_offset)) {
         return LIDAR07_ERR_CRC;
+    }
+    return LIDAR07_OK;
+}
+
+static lidar07_err_t lidar07_validate_response(const uint8_t * const resp) {
+    lidar07_err_t status = lidar07_check_frame(resp, LIDAR07_CMD_START_STOP, LIDAR07_RESP_DATA_LEN);
+    if (status != LIDAR07_OK) {
+        return status;
     }
 
     uint16_t distance_mm = bytes_to_u16(resp + LIDAR07_RESP_DIST_OFFSET);
@@ -241,34 +263,54 @@ static uart_err_t uart_read_bytes(XMC_USIC_CH_t * ch, uint8_t *read_into, uint32
     return UART_OK;
 }
 
-static lidar07_err_t lidar07_read_response(lidar07_t *lidar, uint8_t *read_into) {
+// flushes stale bytes, sends one command, and reads a reply of resp_len bytes
+static lidar07_err_t lidar07_transaction(lidar07_t *lidar, uint8_t cmd, uint32_t data,
+                                         uint8_t *resp, uint32_t resp_len) {
+    XMC_USIC_CH_RXFIFO_Flush(lidar->config->channel);
+    lidar07_send_command(lidar, cmd, data);
 
-    uart_err_t status = uart_read_bytes(lidar->config->channel, read_into, LIDAR07_RECEIVE_LENGTH_BYTES, LIDAR07_TIMEOUT_US);
-
-    if (status != UART_OK) {
+    if (uart_read_bytes(lidar->config->channel, resp, resp_len, LIDAR07_TIMEOUT_US) != UART_OK) {
         return LIDAR07_ERR_UART;
     }
+    return LIDAR07_OK;
+}
 
-    return lidar07_validate_response(read_into);
+// asks for the firmware version; any valid reply proves wiring, pins, baud, and CRC
+static lidar07_err_t lidar07_self_test(lidar07_t *lidar) {
+    uint8_t response[LIDAR07_VERSION_RESP_BYTES];
+    lidar07_err_t status = LIDAR07_ERR_UART;
+
+    for (uint8_t attempt = 0; attempt < LIDAR07_SELF_TEST_TRIES; ++attempt) {
+        status = lidar07_transaction(lidar, LIDAR07_CMD_READ_VERSION, 0, response, LIDAR07_VERSION_RESP_BYTES);
+        if (status == LIDAR07_OK) {
+            status = lidar07_check_frame(response, LIDAR07_CMD_READ_VERSION, LIDAR07_VERSION_DATA_LEN);
+        }
+        if (status == LIDAR07_OK) {
+            break;
+        }
+    }
+    return status;
 }
 
 lidar07_err_t lidar07_get_distance(lidar07_t *lidar, uint16_t *distance_mm) {
     if (lidar == NULL || distance_mm == NULL) {
-    return LIDAR07_ERR_NULL;
+        return LIDAR07_ERR_NULL;
     }
     if (!lidar->initialized) {
         return LIDAR07_ERR_NOT_INIT;
     }
-    
+
     uint8_t response[LIDAR07_RECEIVE_LENGTH_BYTES];
 
-    XMC_USIC_CH_RXFIFO_Flush(lidar->config->channel);
-    lidar07_send_command(lidar, LIDAR07_CMD_START_STOP, LIDAR07_START_MEASUREMENT);
-    lidar07_err_t status = lidar07_read_response(lidar, response);
+    lidar07_err_t status = lidar07_transaction(lidar, LIDAR07_CMD_START_STOP, LIDAR07_START_MEASUREMENT,
+                                               response, LIDAR07_RECEIVE_LENGTH_BYTES);
+    if (status == LIDAR07_OK) {
+        status = lidar07_validate_response(response);
+    }
 
     if (status == LIDAR07_OK) {
         *distance_mm = bytes_to_u16(response + LIDAR07_RESP_DIST_OFFSET);
     }
 
-    return status;   
+    return status;
 }
