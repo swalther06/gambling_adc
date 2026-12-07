@@ -108,6 +108,11 @@
                         <Alias value="DIR1"/>
                     </Aliases>
                 </Block>
+                <Block location="ioss[0].port[3].pin[15]">
+                    <Aliases>
+                        <Alias value="BREAK_BEAM_READ"/>
+                    </Aliases>
+                </Block>
                 <Block location="ioss[0].port[4].pin[0]">
                     <Aliases>
                         <Alias value="CYBSP_MMC_DAT3"/>
