@@ -4,11 +4,16 @@
 #include "xmc_usic.h"
 #include "xmc_gpio.h"
 
+typedef struct lidar07_t lidar07_t;
+
 typedef enum {
     LIDAR07_OK,
-    LIDAR07_CRC_FAIL,
-    LIDAR07_OUT_OF_RANGE,
-    LIDAR07_NOT_INIT,
+    LIDAR07_ERR_CRC_FAIL,
+    LIDAR07_ERR_OUT_OF_RANGE,
+    LIDAR07_ERR_NOT_INIT,
+    LIDAR07_ERR_TOO_MANY_INSTANCES,
+    LIDAR07_ERR_NULL,
+    LIDAR07_ERR_CHANNEL_USED_TWICE,
 } lidar07_err_t;
 
 typedef struct {
@@ -21,9 +26,8 @@ typedef struct {
     uint8_t          rx_source;
 } lidar07_config_t;
 
-typedef struct {
-    bool initialized;
-    const lidar07_config_t *config;
-} lidar07_t;
+lidar07_err_t lidar07_init(const lidar07_config_t *cfg, lidar07_t **lidar);
+
+uint16_t get_distance(lidar07_t *lidar);
 
 #endif
