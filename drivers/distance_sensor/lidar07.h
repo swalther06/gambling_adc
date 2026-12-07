@@ -2,7 +2,6 @@
 #define LIDAR07_H
 
 #include "xmc_usic.h"
-#include "xmc_gpio.h"
 
 typedef struct lidar07_t lidar07_t;
 
@@ -28,28 +27,23 @@ typedef enum {
 } lidar07_err_t;
 
 typedef struct {
-    XMC_USIC_CH_t   *channel;
-    XMC_GPIO_PORT_t *tx_port;
-    uint8_t          tx_pin;
-    XMC_GPIO_MODE_t  tx_alt;
-    XMC_GPIO_PORT_t *rx_port;
-    uint8_t          rx_pin;
-    uint8_t          rx_source;
+    XMC_USIC_CH_t *channel;
 } lidar07_config_t;
 
 /*
- * REQUIRES: cfg and lidar are non-NULL. cfg's channel, pins, tx_alt, and rx_source
- *           match the board's wiring, and *cfg stays valid for the whole program
- *           (the driver keeps the pointer). The sensor is powered.
- * MODIFIES: cfg's USIC channel (UART 115200 8N1, half of its module's FIFO buffer),
- *           cfg's TX and RX pins, one internal instance slot, *lidar.
+ * REQUIRES: cfg and lidar are non-NULL. cfg->channel is set up as a UART in the
+ *           configurator with its RXD and TXD pins assigned to the sensor's wiring,
+ *           and *cfg stays valid for the whole program (the driver keeps the pointer).
+ *           The sensor is powered.
+ * MODIFIES: cfg's channel (baud forced to 115200, half of its module's FIFO buffer),
+ *           one internal instance slot, *lidar.
  * EFFECTS:  Checks that a slot is free, the pointers are non-NULL, and no other sensor
- *           uses cfg's channel. Then configures the hardware and asks the sensor for its
+ *           uses cfg's channel. Then sets the baud and FIFOs and asks the sensor for its
  *           firmware version (up to 3 tries, 100 ms each) to confirm it responds.
  *           On success, sets *lidar to the new handle and returns LIDAR07_OK.
  *           On failure, returns the error and leaves *lidar unchanged with no slot
- *           claimed, so init may be retried. A UART or frame error means the hardware
- *           was configured but the sensor did not answer correctly.
+ *           claimed, so init may be retried. A UART or frame error means the sensor
+ *           did not answer correctly (check power, wiring, and the configurator pins).
  */
 lidar07_err_t lidar07_init(const lidar07_config_t *cfg, lidar07_t **lidar);
 
