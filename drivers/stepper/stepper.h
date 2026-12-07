@@ -1,16 +1,15 @@
-#include <stdint.h>
-#include <xmc_gpio.h>
-
-
 #ifndef STEPPER
 #define STEPPER
+
+#include <stdint.h>
+#include <xmc_gpio.h>
 
 //Stepper rotation direction 
 //Which DIR pin level gives CW vs CCW depends on coil wiring.
 typedef enum : uint8_t{
     STEPPER_DIR_FWD,
     STEPPER_DIR_REV 
-} StepperDirection_t;
+} stepper_dir_t;
 
 
 //Stepper driver module (opaque handle)
@@ -54,7 +53,7 @@ void stepper_init(stepper_t *const uniqueStepper);
 //input:    specific stepper struct pointer
 //modifies: nothing
 //returns:  last set direction
-StepperDirection_t stepper_get_direction(const stepper_t *const uniqueStepper);
+stepper_dir_t stepper_get_direction(const stepper_t *const uniqueStepper);
 
 //input:    specific stepper struct pointer
 //modifies: nothing
@@ -72,7 +71,7 @@ int64_t stepper_get_position_degrees(const stepper_t *const uniqueStepper);
 //NOTES:    the function does not return until move finishes i.e the processor is occupied during duration of movement
 //          the delay allows motor shaft to physically move before attempting to step again
 //          the delay must be increased as weight increases to prevent stalling 
-void stepper_increment(stepper_t *const uniqueStepper, const StepperDirection_t dir, const uint32_t delay);
+void stepper_increment(stepper_t *const uniqueStepper, const stepper_dir_t dir, const uint32_t delay);
 
 //input:    stepper pointer, absolute position to move to in degrees (gear box adjusted), increment delay in ms
 //modifies: moves stepper to desired position (gear box adjusted) at desired increment delay, updates position and direction
@@ -88,6 +87,6 @@ void stepper_reposition(stepper_t *const uniqueStepper, const int64_t wanted_pos
 //NOTES:    the function does not return until move finishes i.e the processor is occupied during duration of movement
 //          the delay allows motor shaft to physically move before attempting to step again
 //          the delay must be increased as weight increases to prevent stalling 
-void stepper_revolution(stepper_t *const uniqueStepper, const StepperDirection_t dir, const uint32_t delay); 
+void stepper_revolution(stepper_t *const uniqueStepper, const stepper_dir_t dir, const uint32_t delay); 
 
 #endif

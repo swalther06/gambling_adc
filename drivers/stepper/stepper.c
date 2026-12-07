@@ -17,7 +17,7 @@ struct stepper{
     uint16_t total_steps;
     float gear_ratio; 
 
-    StepperDirection_t direction; 
+    stepper_dir_t direction; 
     int64_t position;
 };
 
@@ -86,7 +86,7 @@ void stepper_init(stepper_t *const uniqueStepper){
 }
 
 
-StepperDirection_t stepper_get_direction(const stepper_t *const uniqueStepper){
+stepper_dir_t stepper_get_direction(const stepper_t *const uniqueStepper){
     return uniqueStepper->direction;
 }
 
@@ -105,7 +105,7 @@ int64_t stepper_get_position_degrees(const stepper_t *const uniqueStepper){
 
 
 //sets direction to FWD or REV
-static void stepper_set_dir(stepper_t *const uniqueStepper, const StepperDirection_t dir){
+static void stepper_set_dir(stepper_t *const uniqueStepper, const stepper_dir_t dir){
    
     if(dir == STEPPER_DIR_FWD){
         XMC_GPIO_SetOutputLow(uniqueStepper->dirport, uniqueStepper->dirpin); 
@@ -119,7 +119,7 @@ static void stepper_set_dir(stepper_t *const uniqueStepper, const StepperDirecti
     XMC_DelayUs(2); //buffer to allow driver to register direction
 }
 
-void stepper_increment(stepper_t *const uniqueStepper, const StepperDirection_t dir,const uint32_t increment_delay){
+void stepper_increment(stepper_t *const uniqueStepper, const stepper_dir_t dir,const uint32_t increment_delay){
     if(uniqueStepper->direction != dir){stepper_set_dir(uniqueStepper, dir);} //update direction 
   
     XMC_GPIO_SetOutputLow(uniqueStepper->stepport, uniqueStepper->steppin); 
@@ -134,7 +134,7 @@ void stepper_increment(stepper_t *const uniqueStepper, const StepperDirection_t 
 
 //used for moving to a certian step. all units in steps 
 static void stepper_reposition_steps(stepper_t *const uniqueStepper, const int64_t wanted_pos_step, const uint32_t delay){
-    StepperDirection_t dir; 
+    stepper_dir_t dir; 
     dir = (wanted_pos_step > uniqueStepper->position)? STEPPER_DIR_FWD : STEPPER_DIR_REV;
     while(wanted_pos_step != uniqueStepper->position){stepper_increment(uniqueStepper, dir,delay);}
 }
@@ -152,7 +152,7 @@ void stepper_reposition(stepper_t *const uniqueStepper, const int64_t wanted_pos
     stepper_reposition_steps(uniqueStepper, wanted_pos_step, delay);
 }
 
-void stepper_revolution(stepper_t *const uniqueStepper, const StepperDirection_t dir, const uint32_t delay){
+void stepper_revolution(stepper_t *const uniqueStepper, const stepper_dir_t dir, const uint32_t delay){
     int64_t revolution_steps = (int64_t)(uniqueStepper->total_steps * uniqueStepper->gear_ratio + 0.5f);
     if(dir == STEPPER_DIR_FWD){
         stepper_reposition_steps(uniqueStepper, 
