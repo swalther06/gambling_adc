@@ -71,7 +71,7 @@ static void uart_send_bytes(XMC_USIC_CH_t * ch, const uint8_t * const bytes, uin
 static uart_err_t uart_read_byte(XMC_USIC_CH_t * ch, uint8_t *read_into, uint32_t *waited_us, uint32_t timeout_us);
 static uart_err_t uart_read_bytes(XMC_USIC_CH_t * ch, uint8_t *read_into, uint32_t num_bytes, uint32_t timeout_us);
 
-lidar07_err_t lidar07_init(const lidar07_config_t *cfg, lidar07_t **lidar) {
+lidar07_err_t lidar07_init(lidar07_t **lidar, const lidar07_config_t *cfg) {
     if (num_lidars >= MAX_NUM_LIDAR07) {
         return LIDAR07_ERR_TOO_MANY_INSTANCES;
     }

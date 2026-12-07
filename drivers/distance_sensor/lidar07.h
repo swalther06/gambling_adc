@@ -45,7 +45,7 @@ typedef struct {
  *           claimed, so init may be retried. A UART or frame error means the sensor
  *           did not answer correctly (check power, wiring, and the configurator pins).
  */
-lidar07_err_t lidar07_init(const lidar07_config_t *cfg, lidar07_t **lidar);
+lidar07_err_t lidar07_init(lidar07_t **lidar, const lidar07_config_t *cfg);
 
 /*
  * REQUIRES: lidar came from a successful lidar07_init.

@@ -638,6 +638,7 @@ void fsm_step(fsm_ctxt_t *ctxt) {
 
 
 void context_init(fsm_ctxt_t *ctxt) {
+    XMC_Delay(3000);
     ctxt->is_holdem = true;
     ctxt->num_players = DEFAULT_NUM_PLAYERS;
 
@@ -677,4 +678,18 @@ void context_init(fsm_ctxt_t *ctxt) {
     bool speaker_ok = speaker_init(&ctxt->speaker, &speaker_cfg);
     CY_ASSERT(speaker_ok);
     (void)speaker_ok;
+
+    const lidar07_config_t lidar_cfg = {.channel   = LIDAR07_0_UART_HW};
+    volatile lidar07_err_t status = lidar07_init(&ctxt->distance_sensor, &lidar_cfg);
+    if (status != LIDAR07_OK) {
+        CY_ASSERT(0);
+    }
+    uint16_t distance_mm = 0xFFFF;
+
+    // distance passed by pointer
+    // make sure to check status! distance only got updated
+    // if status == LIDAR07_OK
+    for (uint8_t i = 0; i < 10; ++i) {
+        status = lidar07_get_distance(ctxt->distance_sensor, &distance_mm);
+    }
 }

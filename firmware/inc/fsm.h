@@ -8,6 +8,7 @@
 #include "stepper.h"
 #include "speaker.h"
 #include "DC_Motor.h"
+#include "lidar07.h"
 #include "cycfg_pins.h"
 
 // turret stepper: motor steps per revolution, and gearbox ratio (ratio:1, so 1.0f = direct drive)
@@ -88,14 +89,16 @@ typedef struct {
     
     dc_motor_t flywheel;
 
+    lidar07_t *distance_sensor;
+
     // player scan
     int64_t start_step_pos;
     int64_t advance_start;
+    uint16_t distances_mm[MAX_PLAYERS]; // distance of players away from dealer in mm
     int64_t raw_positions[MAX_PLAYERS]; // step position of each player found by CV (NOT degrees!)
     int64_t final_positions[MAX_PLAYERS]; // array of actual step positions used by the dealer
     int players_found;
     // TODO add more
-
 } fsm_ctxt_t;
 
 
