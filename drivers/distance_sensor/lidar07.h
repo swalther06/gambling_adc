@@ -7,13 +7,24 @@
 typedef struct lidar07_t lidar07_t;
 
 typedef enum {
+    UART_OK,
+    UART_ERR_TIMEOUT,
+} uart_err_t;
+
+typedef enum {
     LIDAR07_OK,
     LIDAR07_ERR_CRC_FAIL,
     LIDAR07_ERR_OUT_OF_RANGE,
     LIDAR07_ERR_NOT_INIT,
     LIDAR07_ERR_TOO_MANY_INSTANCES,
     LIDAR07_ERR_NULL,
-    LIDAR07_ERR_CHANNEL_USED_TWICE,
+    LIDAR07_ERR_CHANNEL_USED_TWICE,    
+    LIDAR07_ERR_BAD_HEADER,
+    LIDAR07_ERR_BAD_CMD,
+    LIDAR07_ERR_BAD_LENGTH,
+    LIDAR07_ERR_CRC,
+    LIDAR07_ERR_AMPLITUDE,
+    LIDAR07_ERR_UART,
 } lidar07_err_t;
 
 typedef struct {
@@ -28,6 +39,6 @@ typedef struct {
 
 lidar07_err_t lidar07_init(const lidar07_config_t *cfg, lidar07_t **lidar);
 
-uint16_t get_distance(lidar07_t *lidar);
+lidar07_err_t lidar07_get_distance(lidar07_t *lidar, uint16_t *distance_mm);
 
 #endif

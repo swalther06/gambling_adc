@@ -9,6 +9,29 @@
                                     // the first half of the 64 entries per module
 #define LIDAR07_FIFO_CH1_BASE 32U   // this value so that channel one of the module owns
                                     // the second half of the 64 entries per module
+#define LIDAR07_HOST_HEADER 0xF5
+#define LIDAR07_TRANSMIT_LENGTH_BYTES 10
+#define LIDAR07_RECEIVE_LENGTH_BYTES 24
+#define LIDAR07_CRC_CHECK_RANGE 6
+#define LIDAR07_DATA_OFFSET 2
+#define LIDAR07_TIMEOUT_US 100000
+
+#define LIDAR07_RESP_HEADER          0xFA
+#define LIDAR07_CMD_START_STOP       0xE0
+#define LIDAR07_RESP_DATA_LEN        16
+#define LIDAR07_RESP_CRC_OFFSET      20
+
+#define LIDAR07_RESP_CMD_OFFSET      1
+#define LIDAR07_RESP_LEN_OFFSET      2
+#define LIDAR07_RESP_DIST_OFFSET     4
+#define LIDAR07_RESP_AMP_OFFSET      8
+
+#define LIDAR07_MIN_DIST_MM          200
+#define LIDAR07_MAX_DIST_MM          12000
+#define LIDAR07_MIN_AMPLITUDE        3400
+#define LIDAR07_MAX_AMPLITUDE        7000
+
+#define LIDAR07_START_MEASUREMENT  1U
 
 struct lidar07_t {
     bool initialized;
@@ -99,3 +122,153 @@ lidar07_err_t lidar07_init(const lidar07_config_t *cfg, lidar07_t **lidar) {
     return LIDAR07_OK;
 }
 
+// uart send byte
+static void uart_send_byte(XMC_USIC_CH_t * ch, uint8_t byte) {
+    while(XMC_USIC_CH_TXFIFO_IsFull(ch)){}
+    XMC_UART_CH_Transmit(ch, byte);
+}
+
+// uart send bytes
+// bytes sent from index 0 to num - 1
+static void uart_send_bytes(XMC_USIC_CH_t * ch, const uint8_t * const bytes, uint32_t num_bytes) {
+    for (uint32_t i = 0; i < num_bytes; ++i) {
+        uart_send_byte(ch, bytes[i]);
+    }
+}
+
+// gives the expected CRC number given a message
+static uint32_t compute_CRC32(const uint8_t * const message, uint32_t num_bytes) {
+    bool is_top_bit_one;
+
+    uint32_t remainder = 0xFFFFFFFF;
+    const uint32_t TOP_BIT_MASK = 0x80000000;
+    const uint32_t polynomial = 0x04C11DB7;
+    
+    for (uint32_t i = 0; i < num_bytes; ++i) {
+        remainder ^= (((uint32_t)message[i]) << 24);
+        for (uint8_t j = 0; j < 8; ++j) {
+            is_top_bit_one = ((remainder & TOP_BIT_MASK) != 0);
+            remainder = remainder << 1;
+            if (is_top_bit_one) {
+                remainder ^= polynomial;
+            }
+        }
+    }
+
+    return remainder;
+}
+
+static uint16_t bytes_to_u16(const uint8_t * const b) {
+    return (uint16_t)((uint16_t)b[0] | ((uint16_t)b[1] << 8));
+}
+
+static uint32_t bytes_to_u32(const uint8_t * const b) {
+    return (uint32_t)b[0] | ((uint32_t)b[1] << 8) | ((uint32_t)b[2] << 16) | ((uint32_t)b[3] << 24);
+}
+
+static lidar07_err_t lidar07_validate_response(const uint8_t * const resp) {
+    if (resp[0] != LIDAR07_RESP_HEADER) {
+        return LIDAR07_ERR_BAD_HEADER;
+    }
+    if (resp[LIDAR07_RESP_CMD_OFFSET] != LIDAR07_CMD_START_STOP) {
+        return LIDAR07_ERR_BAD_CMD;
+    }
+    if (bytes_to_u16(resp + LIDAR07_RESP_LEN_OFFSET) != LIDAR07_RESP_DATA_LEN) {
+        return LIDAR07_ERR_BAD_LENGTH;
+    }
+    if (compute_CRC32(resp, LIDAR07_RESP_CRC_OFFSET) != bytes_to_u32(resp + LIDAR07_RESP_CRC_OFFSET)) {
+        return LIDAR07_ERR_CRC;
+    }
+
+    uint16_t distance_mm = bytes_to_u16(resp + LIDAR07_RESP_DIST_OFFSET);
+    if (distance_mm < LIDAR07_MIN_DIST_MM || distance_mm > LIDAR07_MAX_DIST_MM) {
+        return LIDAR07_ERR_OUT_OF_RANGE;
+    }
+
+    uint16_t amplitude = bytes_to_u16(resp + LIDAR07_RESP_AMP_OFFSET);
+    if (amplitude < LIDAR07_MIN_AMPLITUDE || amplitude > LIDAR07_MAX_AMPLITUDE) {
+        return LIDAR07_ERR_AMPLITUDE;
+    }
+
+    return LIDAR07_OK;
+}
+
+static void u32_to_array_of_bytes(uint32_t value, uint8_t *out) {
+    out[0] = (uint8_t)(value);
+    out[1] = (uint8_t)(value >> 8);
+    out[2] = (uint8_t)(value >> 16);
+    out[3] = (uint8_t)(value >> 24);
+}
+
+static void lidar07_send_command(lidar07_t *lidar, uint8_t cmd, uint32_t data) {
+    uint8_t send_arr[LIDAR07_TRANSMIT_LENGTH_BYTES];
+
+    send_arr[0] = LIDAR07_HOST_HEADER;
+    send_arr[1] = cmd;
+    u32_to_array_of_bytes(data, send_arr + LIDAR07_DATA_OFFSET);
+
+    uint32_t crc_val = compute_CRC32(send_arr, LIDAR07_CRC_CHECK_RANGE);
+    u32_to_array_of_bytes(crc_val, send_arr + LIDAR07_CRC_CHECK_RANGE);
+
+    uart_send_bytes(lidar->config->channel, send_arr, LIDAR07_TRANSMIT_LENGTH_BYTES);
+}
+
+static uart_err_t uart_read_byte(XMC_USIC_CH_t * ch, uint8_t *read_into, uint32_t *waited_us, uint32_t timeout_us) {
+    const uint32_t delay = 5;
+    while (XMC_USIC_CH_RXFIFO_IsEmpty(ch)) {
+        if (*waited_us >= timeout_us) {
+            return UART_ERR_TIMEOUT;
+        }
+        XMC_DelayUs(delay);
+        *waited_us += delay;
+    }
+
+    read_into[0] = (uint8_t)XMC_UART_CH_GetReceivedData(ch);
+    return UART_OK;
+}
+
+static uart_err_t uart_read_bytes(XMC_USIC_CH_t * ch, uint8_t *read_into, uint32_t num_bytes, uint32_t timeout_us) {
+    uart_err_t status;
+    uint32_t waited_us = 0;
+    
+    for (uint32_t i = 0; i < num_bytes; ++i) {
+        status = uart_read_byte(ch, read_into + i, &waited_us, timeout_us);
+        if (status != UART_OK) {
+            return status;
+        }
+    }
+
+    return UART_OK;
+}
+
+static lidar07_err_t lidar07_read_response(lidar07_t *lidar, uint8_t *read_into) {
+
+    uart_err_t status = uart_read_bytes(lidar->config->channel, read_into, LIDAR07_RECEIVE_LENGTH_BYTES, LIDAR07_TIMEOUT_US);
+
+    if (status != UART_OK) {
+        return LIDAR07_ERR_UART;
+    }
+
+    return lidar07_validate_response(read_into);
+}
+
+lidar07_err_t lidar07_get_distance(lidar07_t *lidar, uint16_t *distance_mm) {
+    if (lidar == NULL || distance_mm == NULL) {
+    return LIDAR07_ERR_NULL;
+    }
+    if (!lidar->initialized) {
+        return LIDAR07_ERR_NOT_INIT;
+    }
+    
+    uint8_t response[LIDAR07_RECEIVE_LENGTH_BYTES];
+
+    XMC_USIC_CH_RXFIFO_Flush(lidar->config->channel);
+    lidar07_send_command(lidar, LIDAR07_CMD_START_STOP, LIDAR07_START_MEASUREMENT);
+    lidar07_err_t status = lidar07_read_response(lidar, response);
+
+    if (status == LIDAR07_OK) {
+        *distance_mm = bytes_to_u16(response + LIDAR07_RESP_DIST_OFFSET);
+    }
+
+    return status;   
+}
