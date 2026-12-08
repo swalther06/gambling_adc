@@ -78,21 +78,5 @@ int main(void)
         fsm_step();
     }
 
-
-    // break_beam_t *beam = break_beam_factory(BREAK_BEAM_READ_PORT, BREAK_BEAM_READ_PIN);
-    // break_beam_init(beam); 
-
-    // while(1){
-    //     break_beam_state_t a = break_beam_read(beam);
-
-    //     if(a == BREAK_BEAM_BLOCKED){
-    //         printf("Blocked\n"); 
-    //     }
-    //     else if (a == BREAK_BEAM_CLEAR){
-    //         printf("Cleared\n");
-    //     } else {
-    //         printf("Neither\n");
-    //     }
-    // }
 }
 /* [] END OF FILE */

@@ -40,15 +40,20 @@ typedef struct stepper stepper_t;
 //          position set to 0 and direction set to FWD by default. 
 //returns:  stepper object pointer or NULL if no slots remain 
 stepper_t *stepper_factory(XMC_GPIO_PORT_t *const dirport, const uint8_t dirpin,
-                         XMC_GPIO_PORT_t *const stepport, const uint8_t steppin,
-                         XMC_GPIO_PORT_t *const sleepport, const uint8_t sleeppin,
-                         const uint16_t total_steps, const float gear_ratio);
+                           XMC_GPIO_PORT_t *const stepport, const uint8_t steppin,
+                           XMC_GPIO_PORT_t *const sleepport, const uint8_t sleeppin,
+                           const uint16_t total_steps, const float gear_ratio);
 
 
 //input:    specific stepper struct pointer
 //modifies: configures gpio for step, direction, and sleep line. Configures I/O and intializes output. Resets position. 
 //returns:  nothing
 void stepper_init(stepper_t *const uniqueStepper);
+
+//input:    specific stepper struct pointer
+//modifies: Sets the current physical position to 0. Does not move motor.
+//returns:  nothing
+void stepper_zero_position(stepper_t *const uniqueStepper);
 
 //input:    specific stepper struct pointer
 //modifies: nothing

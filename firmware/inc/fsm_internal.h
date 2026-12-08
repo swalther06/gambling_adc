@@ -8,6 +8,7 @@
 #include "nhd_lib.h"
 #include "buttons.h"
 #include "speaker.h"
+#include "break_beam.h"
 
 #include <stdint.h>
 #include <stdbool.h> 
@@ -44,13 +45,12 @@ typedef struct{
     uint8_t run_out_count; //how many times cards are dealt in all-in scenario
     
     //driver relevant data
-    //steppers
     stepper_t *turret; 
     stepper_t *eccentric; 
-    //dc motor 
     dc_motor_t flywheel; 
-    //speaker 
     speaker_t speaker; 
+    break_beam_t *eccentric_break_beam;
+    break_beam_t *flywheel_break_beam;
 } ctxt_t; 
 
 //state functions 

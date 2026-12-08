@@ -3,6 +3,16 @@
     <Devices>
         <Device mpn="XMC4700-F144x2048">
             <BlockConfig>
+                <Block location="ccu4[1]">
+                    <Aliases>
+                        <Alias value="FLYWHEEL_BREAK_BEAM_MODULE"/>
+                    </Aliases>
+                </Block>
+                <Block location="ccu4[1].ch[2]">
+                    <Aliases>
+                        <Alias value="FLYWHEEL_BREAK_BEAM_SLICE"/>
+                    </Aliases>
+                </Block>
                 <Block location="ioss[0].port[0].pin[12]">
                     <Aliases>
                         <Alias value="STEP1"/>
@@ -36,6 +46,11 @@
                 <Block location="ioss[0].port[1].pin[8]">
                     <Aliases>
                         <Alias value="SLEEP0"/>
+                    </Aliases>
+                </Block>
+                <Block location="ioss[0].port[1].pin[10]">
+                    <Aliases>
+                        <Alias value="FLYWHEEL_BREAK_BEAM_READ"/>
                     </Aliases>
                 </Block>
                 <Block location="ioss[0].port[1].pin[12]">
@@ -110,7 +125,7 @@
                 </Block>
                 <Block location="ioss[0].port[3].pin[15]">
                     <Aliases>
-                        <Alias value="BREAK_BEAM_READ"/>
+                        <Alias value="ECCENTRIC_BREAK_BEAM_READ"/>
                     </Aliases>
                 </Block>
                 <Block location="ioss[0].port[4].pin[0]">

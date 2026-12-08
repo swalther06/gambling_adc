@@ -1,3 +1,4 @@
+#include "break_beam.h"
 #include "fsm_internal.h"
 
 #include "stepper.h"
@@ -15,6 +16,8 @@
 #define ECCENTRIC_DISPENSE_DEG 170
 #define COMMUNITY_DISTANCE_MM 70
 #define BOARD_OFFSETS_DEG 10
+#define BREAK_BEAM_MIN_BREAK_TIME_US 10000u
+#define MAX_FEED_ATTEMPTS 5u 
 
 typedef enum : uint8_t{
     UP_BTN,
@@ -116,20 +119,42 @@ static int64_t wrap_deg(int64_t deg){
     return (wrapped < 0) ? wrapped + 360 : wrapped; 
 }
 
-//sets flywheel speed for dis, turns to ang degrees, and dispenses one card
+//move eccentric motor backwards until break beam is cleared and changes that position to 0
+static void eccentric_home(ctxt_t *ctx){
+     while(BREAK_BEAM_BLOCKED == break_beam_read(ctx->eccentric_break_beam)){
+        stepper_increment(ctx->eccentric, STEPPER_DIR_REV, ECCENTRIC_STEP_DELAY_MS);
+    }
+    stepper_zero_position(ctx->eccentric);
+}
+
+//strokes the eccentric once and returns true if a card crossed the flywheel break beam
+static bool feed_card(ctxt_t *ctx){
+    //discard any stale capture so that we know the capture occured from the card breaking the beam
+    (void)break_beam_capture_read(ctx->flywheel_break_beam); 
+
+    stepper_reposition(ctx->eccentric, ECCENTRIC_DISPENSE_DEG, ECCENTRIC_STEP_DELAY_MS);
+    XMC_Delay(100);
+    eccentric_home(ctx);
+
+    return break_beam_capture_read(ctx->flywheel_break_beam) >= BREAK_BEAM_MIN_BREAK_TIME_US;
+}
+
+//sets flywheel speed for dis, turns to ang degrees, and dispenses one card. 
 //NOTE: the flywheel does NOT stop after this function returns. must be explicitly stopped
-//      the angle is wrapped into [0,360] 
+//      the angle is wrapped into [0,360) 
 static void deal_card(ctxt_t *ctx, int64_t ang, uint16_t dis){
     float target_duty = distance_to_duty(dis); 
     dc_motor_set_duty_cycle(&ctx->flywheel, target_duty); 
-
     stepper_reposition(ctx->turret, wrap_deg(ang), TURRET_DEAL_STEP_DELAY_MS); 
 
-    //TODO ADD BREAK BEAM CODE 
-    stepper_reposition(ctx->eccentric, ECCENTRIC_DISPENSE_DEG, ECCENTRIC_STEP_DELAY_MS);
-    XMC_Delay(100);
-    stepper_reposition(ctx->eccentric, 0, ECCENTRIC_STEP_DELAY_MS); 
+    uint8_t attempts = 0;
+    while(!feed_card(ctx)){
+        if(++attempts >= MAX_FEED_ATTEMPTS){
+            return;
+        }
+    } 
 }
+
 
 //state functions 
 
@@ -170,6 +195,8 @@ bool scan_state(ctxt_t *ctx){
 void ready_state(ctxt_t *ctx){
     NHD_LCD_Clear();
     NHD_LCD_PrintWrapped("Load deck and press middle to deal"); 
+
+    eccentric_home(ctx);
 
     while(MIDDLE_BTN != btn_poller()){}
 }

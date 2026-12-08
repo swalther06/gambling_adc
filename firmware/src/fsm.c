@@ -1,4 +1,6 @@
 #include "fsm.h"
+#include "break_beam.h"
+#include "cycfg_pins.h"
 #include "fsm_internal.h"
 #include "hw_config.h"
 #include "cybsp.h"
@@ -84,7 +86,16 @@ bool fsm_init(void){
 
     //Distance Sensor??
 
-    //Beam Break??
+    //Break beams
+    ctxt.eccentric_break_beam = break_beam_factory(ECCENTRIC_BREAK_BEAM_READ_PORT, ECCENTRIC_BREAK_BEAM_READ_PIN);
+    if(!ctxt.eccentric_break_beam){return false;} 
+    break_beam_init(ctxt.eccentric_break_beam);
+
+    ctxt.flywheel_break_beam = break_beam_factory_capture(FLYWHEEL_BREAK_BEAM_READ_PORT, FLYWHEEL_BREAK_BEAM_READ_PIN,
+                                                          FLYWHEEL_BREAK_BEAM_MODULE_HW, FLYWHEEL_BREAK_BEAM_SLICE_HW,
+                                                          FLYWHEEL_BREAK_BEAM_SLICE_NUM, FLYWHEEL_BREAK_BEAM_SLICE_INPUT);
+    if(!ctxt.flywheel_break_beam){return false;} 
+    break_beam_init(ctxt.flywheel_break_beam);
 
     return true; //everything successful
 }
