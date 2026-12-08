@@ -25,7 +25,7 @@ static uint32_t track_step_delay_ms(uint8_t speed) {
 
 static void copy_raw_into_final(fsm_ctxt_t *ctxt) {
     for (uint8_t i = 0; i < ctxt->num_players; ++i) {
-        ctxt->final_positions[i] = ctxt->raw_positions[i];
+        ctxt->final_players[i] = ctxt->raw_players[i];
     }
 }
 
@@ -152,7 +152,10 @@ state_t state_scan_follow_run(fsm_ctxt_t *ctxt) {
 
     if (in->player || in->skip) {
         if (in->player && ctxt->players_found < MAX_PLAYERS){
-            ctxt->raw_positions[ctxt->players_found++] = step_pos;
+            player_info_t *p = &ctxt->raw_players[ctxt->players_found++];
+            p->step_pos = step_pos;
+            p->distance_mm = DEFAULT_PLAYER_DISTANCE_MM;
+            lidar07_get_distance(ctxt->distance_sensor, &p->distance_mm);
             NHD_LCD_Clear();
             NHD_LCD_Print("Player");
             NHD_LCD_SetCursor(0,7);
@@ -343,17 +346,17 @@ state_t state_compute_positions_run(fsm_ctxt_t *ctxt) {
     NHD_LCD_SetCursor(0, 0);
     NHD_LCD_PrintWrapped("Computing estimated player positions...");
 
-    int64_t new_positions[MAX_PLAYERS];
+    player_info_t new_players[MAX_PLAYERS];
     int8_t curr_index = 1;
 
-    // find the first position
     if (ctxt->players_found > 0) {
-        new_positions[0] = ctxt->raw_positions[0];
+        new_players[0] = ctxt->raw_players[0];
     }
 
     // if no players found
     else {
-        new_positions[0] = 0;
+        new_players[0].step_pos = 0;
+        new_players[0].distance_mm = DEFAULT_PLAYER_DISTANCE_MM;
     }
 
     // fill in all other positions
@@ -363,9 +366,9 @@ state_t state_compute_positions_run(fsm_ctxt_t *ctxt) {
     int64_t dist_from_anchor;
     for (uint8_t i = 1; i < ctxt->num_players; ++i) {
         dist_from_anchor = (i * rev_steps / ctxt->num_players);
-        ideal_next_position = standard_step(new_positions[0] + dist_from_anchor, rev_steps);
+        ideal_next_position = standard_step(new_players[0].step_pos + dist_from_anchor, rev_steps);
         for (uint8_t j = 0; j < ctxt->players_found; ++j) {
-            int64_t difference_from_ideal = llabs(standard_step(ctxt->raw_positions[j], rev_steps) - ideal_next_position);
+            int64_t difference_from_ideal = llabs(standard_step(ctxt->raw_players[j].step_pos, rev_steps) - ideal_next_position);
 
             // account for wrapping
             if (difference_from_ideal > rev_steps / 2) {
@@ -373,19 +376,20 @@ state_t state_compute_positions_run(fsm_ctxt_t *ctxt) {
             }
 
             if (difference_from_ideal < ideal_spacing / 2) {
-                    new_positions[curr_index++] = ctxt->raw_positions[j];
+                    new_players[curr_index++] = ctxt->raw_players[j];
                     angle_found = true;
                     break;
             }
         }
         if (!angle_found) {
-            new_positions[curr_index++] = ctxt->start_step_pos + standard_step(ideal_next_position - ctxt->start_step_pos, rev_steps); // CCW scan: start_step_pos = scan end, scan covered [end, end+rev]
+            new_players[curr_index].step_pos = ctxt->start_step_pos + standard_step(ideal_next_position - ctxt->start_step_pos, rev_steps); // CCW scan: start_step_pos = scan end, scan covered [end, end+rev]
+            new_players[curr_index++].distance_mm = DEFAULT_PLAYER_DISTANCE_MM; // not measured
         }
         angle_found = false;
     }
 
     for (uint8_t i = 0; i < ctxt->num_players; ++i) {
-        ctxt->final_positions[i] = new_positions[i];
+        ctxt->final_players[i] = new_players[i];
     }
 
     return STATE_CONFIRM_NUM_PLAYERS;
