@@ -27,6 +27,7 @@ static void copy_raw_into_final(fsm_ctxt_t *ctxt) {
     for (uint8_t i = 0; i < ctxt->num_players; ++i) {
         ctxt->final_players[i] = ctxt->raw_players[i];
     }
+    ctxt->dealer_index = 0; // seating changed: restart the dealer at seat 0
 }
 
 static void select_num_players(fsm_ctxt_t *ctxt) {
@@ -391,6 +392,7 @@ state_t state_compute_positions_run(fsm_ctxt_t *ctxt) {
     for (uint8_t i = 0; i < ctxt->num_players; ++i) {
         ctxt->final_players[i] = new_players[i];
     }
+    ctxt->dealer_index = 0; // seating changed: restart the dealer at seat 0
 
     return STATE_CONFIRM_NUM_PLAYERS;
 }
@@ -453,9 +455,7 @@ state_t state_idle_run(fsm_ctxt_t *ctxt) {
         }
 
         if(b.up_pressed){
-            if(ctxt->is_holdem){
-                return STATE_NEXT_HAND; //eject if misdeal
-            }
+            return STATE_NEXT_HAND; // both games: move the dealer
         }
 
         if(b.middle_pressed){
@@ -473,11 +473,12 @@ state_t state_idle_run(fsm_ctxt_t *ctxt) {
 }
 
 state_t state_next_hand_run(fsm_ctxt_t *ctxt) {
-    // increment dealer index
-    // proceed to STATE_EJECT_DECK
+    increment_dealer_index(ctxt);
+
     NHD_LCD_Clear();
-    NHD_LCD_Print("in next hand state");
-    XMC_Delay(3000);
+    NHD_LCD_Print("Dealer: P");
+    NHD_LCD_PrintUint8(ctxt->dealer_index + 1); // players shown as 1-based
+    point_at_dealer(ctxt); // holds on the dealer, so the LCD stays up meanwhile
     return STATE_EJECT_DECK;
 }
 
@@ -601,9 +602,7 @@ state_t state_eject_deck_run(fsm_ctxt_t *ctxt) {
     while(1){
         buttons_t b = buttons_read();
         if(b.middle_pressed){
-            if(ctxt->is_holdem){
-                return STATE_READY;
-            }
+            return STATE_READY; // both games
         }
     }
 }
@@ -645,6 +644,7 @@ void context_init(fsm_ctxt_t *ctxt) {
     XMC_Delay(3000);
     ctxt->is_holdem = true;
     ctxt->num_players = DEFAULT_NUM_PLAYERS;
+    ctxt->dealer_index = 0;
 
     ctxt->turret = stepper_factory(XMC_GPIO_PORT1, 0,   // DIR
                                    XMC_GPIO_PORT1, 1,   // STEP

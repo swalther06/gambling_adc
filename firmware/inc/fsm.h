@@ -109,6 +109,9 @@ typedef struct {
     player_info_t raw_players[MAX_PLAYERS];   // players found by CV, valid: [0, players_found)
     player_info_t final_players[MAX_PLAYERS]; // players used by the dealer, valid: [0, num_players)
     int players_found;
+
+    // this hand's dealer, index into final_positions; moves one seat each hand
+    uint8_t dealer_index;
     // TODO add more
 } fsm_ctxt_t;
 
