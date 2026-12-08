@@ -578,19 +578,115 @@ state_t state_river_run(fsm_ctxt_t *ctxt) {
     }
 }
 
+static uint8_t select_run_times(void) {
+    uint8_t run_times = DEFAULT_RUN_TIMES;
+
+    NHD_LCD_Clear();
+    NHD_LCD_Print("Run how many times?");
+    NHD_LCD_SetCursor(1, 1);
+    NHD_LCD_PrintUint8(run_times);
+
+    while (1) {
+        buttons_t b = buttons_read();
+        if (b.up_pressed) {
+            if (run_times < MAX_RUN_TIMES) ++run_times;
+            NHD_LCD_SetCursor(1, 1);
+            NHD_LCD_PrintUint8(run_times);
+        }
+
+        if (b.middle_pressed) {
+            break;
+        }
+
+        if (b.down_pressed) {
+            if (run_times > MIN_RUN_TIMES) --run_times;
+            NHD_LCD_SetCursor(1, 1);
+            NHD_LCD_PrintUint8(run_times);
+        }
+    }
+
+    return run_times;
+}
+
+static void start_run_x_if_needed(fsm_ctxt_t *ctxt, state_t entry_state) {
+    if (ctxt->runs_total == 0U) {
+        ctxt->runs_total = select_run_times();
+        ctxt->current_run = 1U;
+        ctxt->run_start_state = entry_state;
+    }
+}
+
+static void print_run_x_header(const fsm_ctxt_t *ctxt, const char *stage_name) {
+    NHD_LCD_Clear();
+    NHD_LCD_Print("Run ");
+    NHD_LCD_PrintUint8(ctxt->current_run);
+    NHD_LCD_PutChar('/');
+    NHD_LCD_PrintUint8(ctxt->runs_total);
+    NHD_LCD_Print(": ");
+    NHD_LCD_Print(stage_name);
+}
+
+static state_t wait_run_x_button(fsm_ctxt_t *ctxt, const char *mid_prompt, state_t mid_state, bool allow_mid) {
+    if (allow_mid) {
+        NHD_LCD_SetCursor(1, 0);
+        NHD_LCD_Print(mid_prompt);
+        NHD_LCD_SetCursor(2, 0);
+        NHD_LCD_Print("Press up for nxt hnd");
+    } else {
+        NHD_LCD_SetCursor(1, 0);
+        NHD_LCD_Print("Press up for nxt hnd");
+    }
+
+    while (1) {
+        buttons_t b = buttons_read();
+        if (b.misdeal_pressed) {
+            ctxt->runs_total = 0U;
+            ctxt->current_run = 0U;
+            return STATE_EJECT_DECK;
+        }
+
+        if (b.up_pressed) {
+            ctxt->runs_total = 0U;
+            ctxt->current_run = 0U;
+            return STATE_NEXT_HAND;
+        }
+
+        if (allow_mid && b.middle_pressed) {
+            return mid_state;
+        }
+    }
+}
+
 state_t state_deal_x_flop_run(fsm_ctxt_t *ctxt) {
-    // continue button press goes to STATE_DEAL_X_TURN
-    return STATE_DEAL_X_TURN;
+    start_run_x_if_needed(ctxt, STATE_DEAL_X_FLOP);
+    print_run_x_header(ctxt, "Flop");
+    deal_flop(ctxt);
+    return wait_run_x_button(ctxt, "Press mid for turn", STATE_DEAL_X_TURN, true);
 }
 
 state_t state_deal_x_turn_run(fsm_ctxt_t *ctxt) {
-    // continue button press goes to STATE_DEAL_X_RIVER
-    return STATE_DEAL_X_RIVER;
+    start_run_x_if_needed(ctxt, STATE_DEAL_X_TURN);
+    print_run_x_header(ctxt, "Turn");
+    deal_turn(ctxt);
+    return wait_run_x_button(ctxt, "Press mid for river", STATE_DEAL_X_RIVER, true);
 }
 
 state_t state_deal_x_river_run(fsm_ctxt_t *ctxt) {
-    // continue button press goes to STATE_NEXT_HAND
-    return STATE_NEXT_HAND;
+    start_run_x_if_needed(ctxt, STATE_DEAL_X_RIVER);
+    print_run_x_header(ctxt, "River");
+    deal_river(ctxt);
+
+    if (ctxt->current_run < ctxt->runs_total) {
+        state_t next = wait_run_x_button(ctxt, "Press mid next run", ctxt->run_start_state, true);
+        if (next == ctxt->run_start_state) {
+            ++(ctxt->current_run);
+        }
+        return next;
+    }
+
+    ctxt->runs_total = 0U;
+    ctxt->current_run = 0U;
+    return wait_run_x_button(ctxt, NULL, STATE_NEXT_HAND, false);
 }
 
 state_t state_eject_deck_run(fsm_ctxt_t *ctxt) {
@@ -645,6 +741,9 @@ void context_init(fsm_ctxt_t *ctxt) {
     ctxt->is_holdem = true;
     ctxt->num_players = DEFAULT_NUM_PLAYERS;
     ctxt->dealer_index = 0;
+    ctxt->runs_total = 0U;
+    ctxt->current_run = 0U;
+    ctxt->run_start_state = STATE_DEAL_X_FLOP;
 
     ctxt->turret = stepper_factory(XMC_GPIO_PORT1, 0,   // DIR
                                    XMC_GPIO_PORT1, 1,   // STEP

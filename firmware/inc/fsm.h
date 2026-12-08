@@ -32,6 +32,11 @@
 #define MIN_HOLDEM_PLAYERS  2U
 #define MAX_HOLDEM_PLAYERS  22U // max number of players on one deck
 
+// run-it-x-times menu limits
+#define DEFAULT_RUN_TIMES   2U
+#define MIN_RUN_TIMES       2U
+#define MAX_RUN_TIMES       4U
+
 // wait after each turret step in ms (sets the turn speed: 10 ms = 100 steps/s = 180 deg/s
 // at the motor, divided by TURRET_GEAR_RATIO at the turret); tune on hardware
 #define STEP_DELAY_MS 8U
@@ -112,6 +117,11 @@ typedef struct {
 
     // this hand's dealer, index into final_positions; moves one seat each hand
     uint8_t dealer_index;
+
+    // run-it-x-times tracking for STATE_DEAL_X_*
+    uint8_t runs_total;
+    uint8_t current_run;
+    state_t run_start_state;
     // TODO add more
 } fsm_ctxt_t;
 
