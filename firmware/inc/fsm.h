@@ -94,6 +94,9 @@ typedef struct {
     int64_t raw_positions[MAX_PLAYERS]; // step position of each player found by CV (NOT degrees!)
     int64_t final_positions[MAX_PLAYERS]; // array of actual step positions used by the dealer
     int players_found;
+
+    // this hand's dealer, index into final_positions; moves one seat each hand
+    uint8_t dealer_index;
     // TODO add more
 
 } fsm_ctxt_t;
