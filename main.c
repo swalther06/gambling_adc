@@ -37,10 +37,26 @@
 *                                                                              
 *****************************************************************************/
 
+#include "cycfg_pins.h"
 #include "hw_config.h"
 #include "fsm.h"
 #include "cybsp.h"
 #include "cy_utils.h"
+
+#include <stdio.h>
+#include "break_beam.h"
+
+// int _write(int file, char *ptr, int len)
+// {
+//     (void)file;
+//     for (int i = 0; i < len; i++){
+//         if (ptr[i] == '\n'){
+//             XMC_UART_CH_Transmit(CYBSP_DEBUG_UART_HW, '\r');
+//         }
+//         XMC_UART_CH_Transmit(CYBSP_DEBUG_UART_HW, ptr[i]);
+//     }
+//     return len;
+// }
 
 int main(void)
 {
@@ -52,16 +68,8 @@ int main(void)
     {
         CY_ASSERT(0);
     }
-
-    fsm_config_t config = {.turret_total_steps = TURRET_TOTAL_STEPS, 
-                           .turret_gear_ratio = TURRET_GEAR_RATIO,
-                           .eccentric_total_steps = ECCENTRIC_TOTAL_STEPS,
-                           .eccentric_gear_ratio = ECCENTRIC_GEAR_RATIO, 
-                           .flywheel_ramp_time = FLYWHEEL_RAMP_TIME_S, 
-                           .flywheel_max_duty = DBH12V_MAX_DUTY,
-                           .flywheel_pwm_frequency = DBH12V_PWM_FREQ_HZ};
                              
-    if (!fsm_init(&config)){
+    if (!fsm_init()){
             CY_ASSERT(0);
             while(1){}
     }
@@ -70,6 +78,21 @@ int main(void)
         fsm_step();
     }
 
-}
 
+    // break_beam_t *beam = break_beam_factory(BREAK_BEAM_READ_PORT, BREAK_BEAM_READ_PIN);
+    // break_beam_init(beam); 
+
+    // while(1){
+    //     break_beam_state_t a = break_beam_read(beam);
+
+    //     if(a == BREAK_BEAM_BLOCKED){
+    //         printf("Blocked\n"); 
+    //     }
+    //     else if (a == BREAK_BEAM_CLEAR){
+    //         printf("Cleared\n");
+    //     } else {
+    //         printf("Neither\n");
+    //     }
+    // }
+}
 /* [] END OF FILE */

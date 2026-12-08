@@ -56,7 +56,7 @@ static uint8_t menu_select(const char *const options[], uint8_t count){
 
     uint8_t cursor_row = 0;
     NHD_LCD_SetCursor(0, 0); NHD_LCD_PutByte(0x7E);
-
+ 
     while(1){
         switch(btn_poller()){
             case UP_BTN: 

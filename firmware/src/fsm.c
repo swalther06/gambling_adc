@@ -1,5 +1,6 @@
 #include "fsm.h"
 #include "fsm_internal.h"
+#include "hw_config.h"
 #include "cybsp.h"
 
 #include "stepper.h"
@@ -31,9 +32,7 @@ typedef enum : uint8_t{
 static state_t curr_state; 
 static ctxt_t ctxt;
 
-bool fsm_init(const fsm_config_t *fsm_cfg){
-    if(!fsm_cfg){return false;}
-
+bool fsm_init(void){
     //set inital state 
     curr_state = CONFIG_STATE; 
 
@@ -49,13 +48,13 @@ bool fsm_init(const fsm_config_t *fsm_cfg){
     ctxt.turret = stepper_factory(DIR0_PORT, DIR0_PIN, 
                                   STEP0_PORT, STEP0_PIN, 
                                   SLEEP0_PORT, SLEEP0_PIN, 
-                                  fsm_cfg->turret_total_steps, fsm_cfg->turret_gear_ratio);
+                                  TURRET_TOTAL_STEPS, TURRET_GEAR_RATIO);
     if(!ctxt.turret){return false;}
 
     ctxt.eccentric = stepper_factory(DIR1_PORT, DIR1_PIN, 
                                      STEP1_PORT, STEP1_PIN, 
                                      SLEEP1_PORT, SLEEP1_PIN, 
-                                     fsm_cfg->eccentric_total_steps, fsm_cfg->eccentric_gear_ratio); 
+                                     ECCENTRIC_TOTAL_STEPS, ECCENTRIC_GEAR_RATIO); 
     if(!ctxt.eccentric){return false;}
 
     stepper_init(ctxt.turret);
@@ -65,9 +64,9 @@ bool fsm_init(const fsm_config_t *fsm_cfg){
     dc_motor_config_t flywheel_config = {.timer_module = ccu4_0_HW,
                                          .timer_slice = DC_MOTOR_SLICE_HW,
                                          .slice_mask = XMC_CCU4_SHADOW_TRANSFER_SLICE_0 << (4U * DC_MOTOR_SLICE_NUM),
-                                         .ramp_time_sec = fsm_cfg->flywheel_ramp_time,
-                                         .max_duty_cycle = fsm_cfg->flywheel_max_duty,
-                                         .PWM_frequency_hz = fsm_cfg->flywheel_pwm_frequency}; 
+                                         .ramp_time_sec = FLYWHEEL_RAMP_TIME_S,
+                                         .max_duty_cycle = DBH12V_MAX_DUTY,
+                                         .PWM_frequency_hz = DBH12V_PWM_FREQ_HZ}; 
     if(!dc_motor_init(&ctxt.flywheel, &flywheel_config)){return false;}
 
     //speaker 
