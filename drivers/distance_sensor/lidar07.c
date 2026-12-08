@@ -30,7 +30,8 @@
 #define LIDAR07_RESP_LEN_OFFSET      2
 #define LIDAR07_RESP_DATA_OFFSET     4
 
-#define LIDAR07_RECEIVE_LENGTH_BYTES 24
+#define LIDAR07_MEASURE_RESP_BYTES   24
+#define LIDAR07_FILTER_RESP_BYTES    12
 #define LIDAR07_RESP_DATA_LEN        16
 #define LIDAR07_RESP_DIST_OFFSET     4
 #define LIDAR07_RESP_AMP_OFFSET      8
@@ -42,6 +43,11 @@
 #define LIDAR07_MAX_DIST_MM          12000
 #define LIDAR07_MIN_AMPLITUDE        3400
 #define LIDAR07_MAX_AMPLITUDE        7000
+
+#define LIDAR07_CMD_SET_FILTER       0xD9   /* filter command (0x59) + write flag (0x80) */
+#define LIDAR07_FILTER_ON            1U     /* data value: 1 = on, 0 = off */
+#define LIDAR07_FILTER_DATA_LEN      4      /* data bytes in the sensor's reply */
+#define LIDAR07_FILTER_RESP_BYTES    12     /* full reply: 4 header + 4 data + 4 CRC */
 
 struct lidar07_t {
     bool initialized;
@@ -71,6 +77,8 @@ static void uart_send_bytes(XMC_USIC_CH_t * ch, const uint8_t * const bytes, uin
 static uart_err_t uart_read_byte(XMC_USIC_CH_t * ch, uint8_t *read_into, uint32_t *waited_us, uint32_t timeout_us);
 static uart_err_t uart_read_bytes(XMC_USIC_CH_t * ch, uint8_t *read_into, uint32_t num_bytes, uint32_t timeout_us);
 
+static lidar07_err_t lidar07_enable_filter(lidar07_t *lidar);
+
 lidar07_err_t lidar07_init(lidar07_t **lidar, const lidar07_config_t *cfg) {
     if (num_lidars >= MAX_NUM_LIDAR07) {
         return LIDAR07_ERR_TOO_MANY_INSTANCES;
@@ -95,6 +103,11 @@ lidar07_err_t lidar07_init(lidar07_t **lidar, const lidar07_config_t *cfg) {
         return status;                 // slot not claimed, so init can be retried
     }
 
+    // status = lidar07_enable_filter(&lidars[num_lidars]);
+    // if (status != LIDAR07_OK) {
+    //     return status;                 // slot not claimed, so init can be retried
+    // }
+
     lidars[num_lidars].initialized = true;
     *lidar = &lidars[num_lidars];
     ++num_lidars;
@@ -109,10 +122,10 @@ lidar07_err_t lidar07_get_distance(lidar07_t *lidar, uint16_t *distance_mm) {
         return LIDAR07_ERR_NOT_INIT;
     }
 
-    uint8_t response[LIDAR07_RECEIVE_LENGTH_BYTES];
+    uint8_t response[LIDAR07_MEASURE_RESP_BYTES];
 
     lidar07_err_t status = lidar07_transaction(lidar, LIDAR07_CMD_START_STOP, LIDAR07_START_MEASUREMENT,
-                                               response, LIDAR07_RECEIVE_LENGTH_BYTES);
+                                               response, LIDAR07_MEASURE_RESP_BYTES);
     if (status == LIDAR07_OK) {
         status = lidar07_validate_response(response);
     }
@@ -295,4 +308,18 @@ static uart_err_t uart_read_bytes(XMC_USIC_CH_t * ch, uint8_t *read_into, uint32
     }
 
     return UART_OK;
+}
+
+static lidar07_err_t lidar07_enable_filter(lidar07_t *lidar) {
+    uint8_t response[LIDAR07_FILTER_RESP_BYTES];
+    lidar07_err_t status = lidar07_transaction( lidar,
+                                                LIDAR07_CMD_SET_FILTER,
+                                                LIDAR07_FILTER_ON,
+                                                response,
+                                                LIDAR07_FILTER_RESP_BYTES);
+    if (status != LIDAR07_OK) {
+        return status;
+    }
+
+    return lidar07_check_frame(response, LIDAR07_CMD_SET_FILTER, LIDAR07_FILTER_DATA_LEN);
 }

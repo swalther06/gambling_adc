@@ -689,7 +689,7 @@ void context_init(fsm_ctxt_t *ctxt) {
     // distance passed by pointer
     // make sure to check status! distance only got updated
     // if status == LIDAR07_OK
-    for (uint8_t i = 0; i < 10; ++i) {
+    for (uint8_t i = 0; i < 50; ++i) {
         status = lidar07_get_distance(ctxt->distance_sensor, &distance_mm);
     }
 }
