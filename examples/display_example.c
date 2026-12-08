@@ -60,7 +60,7 @@ void CCU40_0_IRQHandler(void)//interrupt for DAC timer
 }
 
 
-int test(void)
+int main(void)
 {
     cybsp_init();
     NHD_LCD_Init();

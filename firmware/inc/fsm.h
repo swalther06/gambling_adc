@@ -8,6 +8,7 @@
 #include "stepper.h"
 #include "speaker.h"
 #include "DC_Motor.h"
+#include "lidar07.h"
 #include "cycfg_pins.h"
 
 // turret stepper: motor steps per revolution, and gearbox ratio (ratio:1, so 1.0f = direct drive)
@@ -16,6 +17,11 @@
 
 #define ADVANCE_STEP_MARGIN 7
 #define MAX_PLAYERS 22
+
+// distance used for players the lidar didn't measure (failed read, or a position
+// filled in by COMPUTE_POSITIONS); set near the CLOSEST expected seat, since dealing
+// short is safer than dealing off the table. TODO tune on hardware
+#define DEFAULT_PLAYER_DISTANCE_MM 300U
 
 // card dispense stepper: motor steps per revolution, and geabox ratio
 #define CARD_DISPENSE_MOTOR_STEPS 200U
@@ -68,6 +74,13 @@ typedef enum {
 } state_t;
 
 
+// one player's location relative to the dealer
+typedef struct {
+    int64_t  step_pos;    // turret step position (NOT degrees!)
+    uint16_t distance_mm; // distance from dealer in mm
+} player_info_t;
+
+
 // holds current state of everything -> only instantiate 1 copy
 // and pass by pointer
 typedef struct {
@@ -88,17 +101,18 @@ typedef struct {
     
     dc_motor_t flywheel;
 
+    lidar07_t *distance_sensor;
+
     // player scan
     int64_t start_step_pos;
     int64_t advance_start;
-    int64_t raw_positions[MAX_PLAYERS]; // step position of each player found by CV (NOT degrees!)
-    int64_t final_positions[MAX_PLAYERS]; // array of actual step positions used by the dealer
+    player_info_t raw_players[MAX_PLAYERS];   // players found by CV, valid: [0, players_found)
+    player_info_t final_players[MAX_PLAYERS]; // players used by the dealer, valid: [0, num_players)
     int players_found;
 
     // this hand's dealer, index into final_positions; moves one seat each hand
     uint8_t dealer_index;
     // TODO add more
-
 } fsm_ctxt_t;
 
 
