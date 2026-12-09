@@ -7,6 +7,10 @@
 #define DISPENSE_FORWARD_POSITION 170U
 #define DUTY_MIDDLE_CARDS 0.4f
 
+// how long point_at_dealer holds the turret on the new dealer, at minimum
+// (turn_to_player adds its own 500 ms on top)
+#define DEALER_POINT_HOLD_MS 3000U
+
 // flywheel duty vs player distance: linear between these two points, clamped outside them.
 // MAX_DEAL_DUTY caps the throw so a bad lidar reading deals short, not off the table.
 // TODO tune on hardware (placeholders match the old fixed duties of 0.3 and 0.5)
@@ -19,8 +23,11 @@ void stop_flywheel(fsm_ctxt_t *ctxt) {
     dc_motor_set_duty_cycle(&(ctxt->flywheel), 0.0f);
 }
 
+void increment_dealer_index(fsm_ctxt_t *context) {
+    context->dealer_index = (context->dealer_index + 1) % context->num_players;
+}
+
 static void deal_one_card(fsm_ctxt_t * ctxt, float distance) {
-    int card_spin_delay = 100;
     dc_motor_set_duty_cycle(&(ctxt->flywheel), distance);
     stepper_reposition(ctxt->card_dispenser, DISPENSE_ORIGINAL_POSITION, STEP_DELAY_MS);
     stepper_reposition(ctxt->card_dispenser, DISPENSE_FORWARD_POSITION, STEP_DELAY_MS);
@@ -35,7 +42,11 @@ static void deal_cards(fsm_ctxt_t *ctxt, float distance, uint8_t num_cards) {
 static void turn_to_player(fsm_ctxt_t *ctxt, int64_t angle) {
     // angle is in steps (from the scan); stepper_reposition wants degrees
     stepper_reposition(ctxt->turret, angle * 360 / stepper_get_revolution_steps(ctxt->turret), STEP_DELAY_MS);
-    XMC_Delay(500);
+}
+
+void point_at_dealer(fsm_ctxt_t *context) {
+    turn_to_player(context, context->final_players[context->dealer_index].step_pos);
+    XMC_Delay(DEALER_POINT_HOLD_MS);
 }
 
 // flywheel duty for a player distance_mm away

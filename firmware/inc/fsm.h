@@ -12,7 +12,7 @@
 #include "cycfg_pins.h"
 
 // turret stepper: motor steps per revolution, and gearbox ratio (ratio:1, so 1.0f = direct drive)
-#define TURRET_MOTOR_STEPS 70U
+#define TURRET_MOTOR_STEPS 120U
 #define TURRET_GEAR_RATIO  3.7f
 
 #define ADVANCE_STEP_MARGIN 7
@@ -32,14 +32,16 @@
 #define MIN_HOLDEM_PLAYERS  2U
 #define MAX_HOLDEM_PLAYERS  22U // max number of players on one deck
 
-// wait after each turret step in ms (sets the turn speed: 10 ms = 100 steps/s = 180 deg/s
-// at the motor, divided by TURRET_GEAR_RATIO at the turret); tune on hardware
-#define STEP_DELAY_MS 8U
+// wait after each stepper step in ms, for every move outside the player scan (dealing,
+// returning to 0 after the scan, alignment). Sets the turn speed: 10 ms = 100 steps/s
+#define STEP_DELAY_MS 3U
 
-// turning toward a face: wait after each step in ms, for the Pi's slow and fast speeds
-// (slow when the face is near center). Scanning and advancing use STEP_DELAY_MS.
+// player scan: wait after each turret step in ms
+// scanning with no target and advancing past a person
+#define SCAN_STEP_DELAY_MS 12U
+// turning toward a face, for the Pi's slow and fast speeds (slow when the face is near center)
 #define TRACK_STEP_DELAY_SLOW_MS 60U
-#define TRACK_STEP_DELAY_FAST_MS 8U
+#define TRACK_STEP_DELAY_FAST_MS 12U
 
 // states, run by fsm_step
 

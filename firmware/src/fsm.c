@@ -10,11 +10,12 @@
 //#include "SEGGER_RTT.h"
 #include "cy_utils.h"
 #include "cycfg_dmas.h"
+#include <stdlib.h>
 
 #include <stdlib.h>
 
 // fsm_step runs one state per main loop pass.
-// The scan states (STATE_SCAN_*) take at most one turret step (blocking, STEP_DELAY_MS)
+// The scan states (STATE_SCAN_*) take at most one turret step (blocking, SCAN_STEP_DELAY_MS or TRACK_STEP_DELAY_*_MS)
 // per pass and return, so main keeps reading from and writing to the Pi between steps.
 // The other states wait on buttons and block; the turret is stopped while they run.
 
@@ -180,7 +181,7 @@ state_t state_scan_follow_run(fsm_ctxt_t *ctxt) {
     } else if (in->center){
         ; // centered on a face: hold still
     } else // no target: keep scanning
-        stepper_step(ctxt->turret, ctxt->to_rpi.dir, STEP_DELAY_MS);
+        stepper_step(ctxt->turret, ctxt->to_rpi.dir, SCAN_STEP_DELAY_MS);
 
     return STATE_SCAN_FOLLOW;
 }
@@ -191,7 +192,7 @@ state_t state_scan_advance_run(fsm_ctxt_t *ctxt) {
 
     // move past the player/bystander, one step per pass
     if (steps_turned < ADVANCE_STEP_MARGIN && steps_turned > -ADVANCE_STEP_MARGIN) {
-        stepper_step(ctxt->turret, ctxt->to_rpi.dir, STEP_DELAY_MS);
+        stepper_step(ctxt->turret, ctxt->to_rpi.dir, SCAN_STEP_DELAY_MS);
         return STATE_SCAN_ADVANCE;
     }
 
