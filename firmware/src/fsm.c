@@ -457,7 +457,6 @@ state_t state_ready_run(fsm_ctxt_t *ctxt) {
 state_t state_deal_run(fsm_ctxt_t *ctxt) {
     // if misdeal, go back to STATE_READY
     // otherwise print "press middle button for flop" and do whats needed for that
-    // also implement running it x times (have menu for chosing deal turn or run x times)
     NHD_LCD_Clear();
     NHD_LCD_Print("dealing");
     // to change, make these deal holdem and deal euchre
@@ -479,15 +478,10 @@ state_t state_deal_run(fsm_ctxt_t *ctxt) {
 state_t state_idle_run(fsm_ctxt_t *ctxt) {
     // misdeal button press goes to STATE_DEAL
     // next hand button goes to STATE_NEXT_HAND
-    // run it x times goes to STATE_DEAL_X_FLOP
     NHD_LCD_Clear();
     NHD_LCD_Print("Press up for nxt hnd");
     NHD_LCD_SetCursor(1,0);
     NHD_LCD_Print("Press mid to flop");
-    NHD_LCD_SetCursor(2,0);
-    NHD_LCD_Print("Press down to run");
-    NHD_LCD_SetCursor(3,0);
-    NHD_LCD_Print("more than once");
     round_timer_start(ctxt); // pre-flop betting
     while(1){
         buttons_t b = buttons_read();
@@ -507,12 +501,6 @@ state_t state_idle_run(fsm_ctxt_t *ctxt) {
                 return STATE_FLOP;
             }
         }
-
-        if(b.down_pressed){
-            if(ctxt->is_holdem){
-                return STATE_DEAL_X_FLOP;
-            }
-        }
     }
 }
 
@@ -521,22 +509,17 @@ state_t state_next_hand_run(fsm_ctxt_t *ctxt) {
     return STATE_EJECT_DECK;
 }
 
-// ! the 6 states below could have logic for misdeals if our thing is bad.
+// ! the 3 states below could have logic for misdeals if our thing is bad.
 state_t state_flop_run(fsm_ctxt_t *ctxt) {
-    
+
     deal_flop(ctxt);
     if (ctxt->dispenser_fault != DISPENSER_OK) return STATE_DISPENSER_FAULT;
 
-    // deal either turn or deal turn x times
-    // or if next hand button is pressed go to STATE_NEXT_HAND
+    // deal the turn, or if next hand button is pressed go to STATE_NEXT_HAND
     NHD_LCD_Clear();
     NHD_LCD_Print("Press up for nxt hnd");
     NHD_LCD_SetCursor(1,0);
     NHD_LCD_Print("Press middle to turn");
-    NHD_LCD_SetCursor(2,0);
-    NHD_LCD_Print("Press down to turn");
-    NHD_LCD_SetCursor(3,0);
-    NHD_LCD_Print("more than once");
     round_timer_start(ctxt); // flop betting
     while(1){
         buttons_t b = buttons_read();
@@ -552,12 +535,6 @@ state_t state_flop_run(fsm_ctxt_t *ctxt) {
                 return STATE_TURN;
             }
         }
-
-        if(b.down_pressed){
-            if(ctxt->is_holdem){
-                return STATE_DEAL_X_TURN;
-            }
-        }
     }
 }
 
@@ -566,16 +543,11 @@ state_t state_turn_run(fsm_ctxt_t *ctxt) {
     deal_turn(ctxt);
     if (ctxt->dispenser_fault != DISPENSER_OK) return STATE_DISPENSER_FAULT;
 
-    //deal rither river or deal river x times
-    // or if next hand button is pressed go to STATE_NEXT_HAND
+    // deal the river, or if next hand button is pressed go to STATE_NEXT_HAND
     NHD_LCD_Clear();
     NHD_LCD_Print("Press up for nxt hnd");
     NHD_LCD_SetCursor(1,0);
     NHD_LCD_Print("Press mid for river");
-    NHD_LCD_SetCursor(2,0);
-    NHD_LCD_Print("Press down to river");
-    NHD_LCD_SetCursor(3,0);
-    NHD_LCD_Print("more than once");
     round_timer_start(ctxt); // turn betting
     while(1){
         buttons_t b = buttons_read();
@@ -595,12 +567,6 @@ state_t state_turn_run(fsm_ctxt_t *ctxt) {
         if(b.middle_pressed){
             if(ctxt->is_holdem){
                 return STATE_RIVER;
-            }
-        }
-
-        if(b.down_pressed){
-            if(ctxt->is_holdem){
-                return STATE_DEAL_X_RIVER;
             }
         }
     }
@@ -626,20 +592,6 @@ state_t state_river_run(fsm_ctxt_t *ctxt) {
     }
 }
 
-state_t state_deal_x_flop_run(fsm_ctxt_t *ctxt) {
-    // continue button press goes to STATE_DEAL_X_TURN
-    return STATE_DEAL_X_TURN;
-}
-
-state_t state_deal_x_turn_run(fsm_ctxt_t *ctxt) {
-    // continue button press goes to STATE_DEAL_X_RIVER
-    return STATE_DEAL_X_RIVER;
-}
-
-state_t state_deal_x_river_run(fsm_ctxt_t *ctxt) {
-    // continue button press goes to STATE_NEXT_HAND
-    return STATE_NEXT_HAND;
-}
 
 state_t state_eject_deck_run(fsm_ctxt_t *ctxt) {
     // eject the deck
@@ -691,9 +643,6 @@ static const state_fn state_table[STATE_COUNT] = {
     [STATE_FLOP]                    = state_flop_run,
     [STATE_TURN]                    = state_turn_run,
     [STATE_RIVER]                   = state_river_run,
-    [STATE_DEAL_X_FLOP]             = state_deal_x_flop_run,
-    [STATE_DEAL_X_TURN]             = state_deal_x_turn_run,
-    [STATE_DEAL_X_RIVER]            = state_deal_x_river_run,
     [STATE_EJECT_DECK]              = state_eject_deck_run,
     [STATE_DISPENSER_FAULT]         = state_dispenser_fault_run,
 };

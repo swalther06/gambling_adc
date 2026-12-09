@@ -72,9 +72,6 @@ typedef enum {
     STATE_FLOP,
     STATE_TURN,
     STATE_RIVER,
-    STATE_DEAL_X_FLOP,
-    STATE_DEAL_X_TURN,
-    STATE_DEAL_X_RIVER,
     STATE_EJECT_DECK,
     STATE_DISPENSER_FAULT,
     STATE_COUNT // just number of states
@@ -151,9 +148,6 @@ state_t state_next_hand_run(fsm_ctxt_t *ctxt);
 state_t state_flop_run(fsm_ctxt_t *ctxt);
 state_t state_turn_run(fsm_ctxt_t *ctxt);
 state_t state_river_run(fsm_ctxt_t *ctxt);
-state_t state_deal_x_flop_run(fsm_ctxt_t *ctxt);
-state_t state_deal_x_turn_run(fsm_ctxt_t *ctxt);
-state_t state_deal_x_river_run(fsm_ctxt_t *ctxt);
 state_t state_eject_deck_run(fsm_ctxt_t *ctxt);
 state_t state_dispenser_fault_run(fsm_ctxt_t *ctxt);
 
