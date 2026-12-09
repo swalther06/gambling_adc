@@ -13,6 +13,7 @@
 #include <stdlib.h>
 
 #include <stdlib.h>
+#include <stdio.h>
 
 // fsm_step runs one state per main loop pass.
 // The scan states (STATE_SCAN_*) take at most one turret step (blocking, SCAN_STEP_DELAY_MS or TRACK_STEP_DELAY_*_MS)
@@ -60,6 +61,24 @@ static void select_num_players(fsm_ctxt_t *ctxt) {
     }
 }
 
+// Betting stage timer (no interrupts): each poll waits 1 ms, so the loop count is ~ms.
+// Passes where buttons_read() debounces (20 ms) still count as 1, which only matters
+// while a button that does nothing in the current stage is held.
+// Call round_timer_start right before a hold'em betting loop and round_timer_poll once
+// per pass. Euchre is skipped: its idle loop waits through the whole hand.
+static void round_timer_start(fsm_ctxt_t *ctxt) {
+    ctxt->round_loop_count = 0;
+}
+
+static void round_timer_poll(fsm_ctxt_t *ctxt) {
+    if (!ctxt->is_holdem) return;
+    XMC_Delay(1);
+    if (++ctxt->round_loop_count >= ROUND_TIMEOUT_MS) {
+        play_sound(&ctxt->speaker, SOUND_NAME_BOO); // non-blocking (DMA)
+        ctxt->round_loop_count = 0;                 // boo again in another minute
+    }
+}
+
 state_t state_config_run(fsm_ctxt_t *ctxt) {
     NHD_LCD_Init();
     NHD_LCD_Print("Select Game:");
@@ -98,21 +117,16 @@ state_t state_config_run(fsm_ctxt_t *ctxt) {
 
     select_num_players(ctxt);
 
-    return STATE_SCAN_DELAY;
-}
-
-
-state_t state_scan_delay_run(fsm_ctxt_t *ctxt) {
-    NHD_LCD_Clear();
-    NHD_LCD_Print("FAHHHHHH");
-    play_sound(&ctxt->speaker, SOUND_NAME_FAH);
-    XMC_Delay(1000);
     return STATE_SCAN_IDLE;
 }
 
 
-// start of a scan: entered once, after STATE_SCAN_DELAY
+// start of a scan: entered once, after STATE_CONFIG
 state_t state_scan_idle_run(fsm_ctxt_t *ctxt) {
+    NHD_LCD_Clear();
+    NHD_LCD_PrintWrapped("Scan beginning, get in your spots!");
+    XMC_Delay(2000);
+
     NHD_LCD_Clear();
     NHD_LCD_Print("Scanning players...");
 
@@ -157,12 +171,27 @@ state_t state_scan_follow_run(fsm_ctxt_t *ctxt) {
             player_info_t *p = &ctxt->raw_players[ctxt->players_found++];
             p->step_pos = step_pos;
             p->distance_mm = DEFAULT_PLAYER_DISTANCE_MM;
-            lidar07_get_distance(ctxt->distance_sensor, &p->distance_mm);
+            // retry until a valid reading, up to 10 tries; on failure distance_mm keeps the default
+            lidar07_err_t lidar_status = LIDAR07_ERR_UART;
+            for (int i = 0; i < 10 && lidar_status != LIDAR07_OK; ++i) {
+                lidar_status = lidar07_get_distance(ctxt->distance_sensor, &p->distance_mm);
+            }
             NHD_LCD_Clear();
             NHD_LCD_Print("Player");
             NHD_LCD_SetCursor(0,7);
             NHD_LCD_PrintUint8(ctxt->players_found);
             NHD_LCD_Print("found!");
+            // TEMP: show the lidar reading
+            NHD_LCD_SetCursor(1,0);
+            if (lidar_status == LIDAR07_OK) {
+                char line[21];
+                snprintf(line, sizeof(line), "Dist: %u mm", (unsigned)p->distance_mm);
+                NHD_LCD_Print(line);
+            } else {
+                NHD_LCD_Print("distance reading");
+                NHD_LCD_SetCursor(2,0);
+                NHD_LCD_Print("failed");
+            }
         } else if (in->skip) {
             NHD_LCD_Clear();
             NHD_LCD_Print("Skipping...");
@@ -275,8 +304,10 @@ state_t state_mismatch_in_num_players_run(fsm_ctxt_t *ctxt) {
     NHD_LCD_SetCursor(2, 1);
     NHD_LCD_Print("CV found: ");
     NHD_LCD_PrintUint8(ctxt->players_found);
-    NHD_LCD_SetCursor(3, 0);
-    NHD_LCD_Print("Select 1 of above");
+    NHD_LCD_SetCursor(3, 1);
+    NHD_LCD_Print("Rerun scan");
+
+    play_sound(&ctxt->speaker, SOUND_NAME_SPONGEBOB_FAIL);
 
     
     // By default, we assume player wants to use
@@ -303,6 +334,11 @@ state_t state_mismatch_in_num_players_run(fsm_ctxt_t *ctxt) {
         // middle chooses whatever selection cursor points to
         else if (b.middle_pressed) {
             break;
+        }
+
+        // fourth button reruns the scan
+        else if (b.misdeal_pressed) {
+            return STATE_SCAN_IDLE;
         }
 
         // down selects that the player wants
@@ -406,6 +442,8 @@ state_t state_select_new_num_players_run(fsm_ctxt_t *ctxt) {
 state_t state_ready_run(fsm_ctxt_t *ctxt) {
     // implement logic for the ready state
     // print "load deck, and press middle button to cont" or something like that
+    ctxt->dispenser_fault = home_card_dispenser(ctxt);
+    if (ctxt->dispenser_fault != DISPENSER_OK) return STATE_DISPENSER_FAULT;
     NHD_LCD_Clear();
     NHD_LCD_PrintWrapped("Load deck and press middle button to continue.");
     while(1){
@@ -419,17 +457,19 @@ state_t state_ready_run(fsm_ctxt_t *ctxt) {
 state_t state_deal_run(fsm_ctxt_t *ctxt) {
     // if misdeal, go back to STATE_READY
     // otherwise print "press middle button for flop" and do whats needed for that
-    // also implement running it x times (have menu for chosing deal turn or run x times)
     NHD_LCD_Clear();
     NHD_LCD_Print("dealing");
     // to change, make these deal holdem and deal euchre
     if (ctxt->is_holdem) {
+        // non-blocking (DMA): the clip plays while the hole cards are dealt
+        play_sound(&ctxt->speaker, SOUND_NAME_READY_TO_RUMBLE);
         deal_holdem(ctxt);
     }
     // deal for euchre;
     else if (!ctxt->is_holdem) {
         deal_euchre(ctxt);
     }
+    if (ctxt->dispenser_fault != DISPENSER_OK) return STATE_DISPENSER_FAULT;
 
     XMC_Delay(3000);
     return STATE_IDLE;
@@ -438,17 +478,14 @@ state_t state_deal_run(fsm_ctxt_t *ctxt) {
 state_t state_idle_run(fsm_ctxt_t *ctxt) {
     // misdeal button press goes to STATE_DEAL
     // next hand button goes to STATE_NEXT_HAND
-    // run it x times goes to STATE_DEAL_X_FLOP
     NHD_LCD_Clear();
     NHD_LCD_Print("Press up for nxt hnd");
     NHD_LCD_SetCursor(1,0);
     NHD_LCD_Print("Press mid to flop");
-    NHD_LCD_SetCursor(2,0);
-    NHD_LCD_Print("Press down to run");
-    NHD_LCD_SetCursor(3,0);
-    NHD_LCD_Print("more than once");
+    round_timer_start(ctxt); // pre-flop betting
     while(1){
         buttons_t b = buttons_read();
+        round_timer_poll(ctxt);
         if(b.misdeal_pressed){
             if(ctxt->is_holdem){
                 return STATE_EJECT_DECK;
@@ -464,42 +501,29 @@ state_t state_idle_run(fsm_ctxt_t *ctxt) {
                 return STATE_FLOP;
             }
         }
-
-        if(b.down_pressed){
-            if(ctxt->is_holdem){
-                return STATE_DEAL_X_FLOP;
-            }
-        }
     }
 }
 
 state_t state_next_hand_run(fsm_ctxt_t *ctxt) {
     increment_dealer_index(ctxt);
-
-    NHD_LCD_Clear();
-    NHD_LCD_Print("Dealer: P");
-    NHD_LCD_PrintUint8(ctxt->dealer_index + 1); // players shown as 1-based
-    point_at_dealer(ctxt); // holds on the dealer, so the LCD stays up meanwhile
     return STATE_EJECT_DECK;
 }
 
-// ! the 6 states below could have logic for misdeals if our thing is bad.
+// ! the 3 states below could have logic for misdeals if our thing is bad.
 state_t state_flop_run(fsm_ctxt_t *ctxt) {
-    
+
     deal_flop(ctxt);
-    
-    // deal either turn or deal turn x times
-    // or if next hand button is pressed go to STATE_NEXT_HAND
+    if (ctxt->dispenser_fault != DISPENSER_OK) return STATE_DISPENSER_FAULT;
+
+    // deal the turn, or if next hand button is pressed go to STATE_NEXT_HAND
     NHD_LCD_Clear();
     NHD_LCD_Print("Press up for nxt hnd");
     NHD_LCD_SetCursor(1,0);
     NHD_LCD_Print("Press middle to turn");
-    NHD_LCD_SetCursor(2,0);
-    NHD_LCD_Print("Press down to turn");
-    NHD_LCD_SetCursor(3,0);
-    NHD_LCD_Print("more than once");
+    round_timer_start(ctxt); // flop betting
     while(1){
         buttons_t b = buttons_read();
+        round_timer_poll(ctxt);
         if(b.up_pressed){
             if(ctxt->is_holdem){
                 return STATE_NEXT_HAND;
@@ -511,37 +535,29 @@ state_t state_flop_run(fsm_ctxt_t *ctxt) {
                 return STATE_TURN;
             }
         }
-
-        if(b.down_pressed){
-            if(ctxt->is_holdem){
-                return STATE_DEAL_X_TURN;
-            }
-        }
     }
 }
 
 state_t state_turn_run(fsm_ctxt_t *ctxt) {
     
     deal_turn(ctxt);
+    if (ctxt->dispenser_fault != DISPENSER_OK) return STATE_DISPENSER_FAULT;
 
-    //deal rither river or deal river x times
-    // or if next hand button is pressed go to STATE_NEXT_HAND
+    // deal the river, or if next hand button is pressed go to STATE_NEXT_HAND
     NHD_LCD_Clear();
     NHD_LCD_Print("Press up for nxt hnd");
     NHD_LCD_SetCursor(1,0);
     NHD_LCD_Print("Press mid for river");
-    NHD_LCD_SetCursor(2,0);
-    NHD_LCD_Print("Press down to river");
-    NHD_LCD_SetCursor(3,0);
-    NHD_LCD_Print("more than once");
+    round_timer_start(ctxt); // turn betting
     while(1){
         buttons_t b = buttons_read();
+        round_timer_poll(ctxt);
         if(b.misdeal_pressed){
             if(ctxt->is_holdem){
                 return STATE_EJECT_DECK;
             }
         }
-        
+
         if(b.up_pressed){
             if(ctxt->is_holdem){
                 return STATE_NEXT_HAND;
@@ -553,24 +569,21 @@ state_t state_turn_run(fsm_ctxt_t *ctxt) {
                 return STATE_RIVER;
             }
         }
-
-        if(b.down_pressed){
-            if(ctxt->is_holdem){
-                return STATE_DEAL_X_RIVER;
-            }
-        }
     }
 }
 
 state_t state_river_run(fsm_ctxt_t *ctxt) {
     
     deal_river(ctxt);
-    
+    if (ctxt->dispenser_fault != DISPENSER_OK) return STATE_DISPENSER_FAULT;
+
     // go to next hand state on button push
     NHD_LCD_Clear();
     NHD_LCD_PrintWrapped("Press up for next hand");
+    round_timer_start(ctxt); // river betting
     while(1){
         buttons_t b = buttons_read();
+        round_timer_poll(ctxt);
         if(b.up_pressed){
             if(ctxt->is_holdem){
                 return STATE_NEXT_HAND;
@@ -579,20 +592,6 @@ state_t state_river_run(fsm_ctxt_t *ctxt) {
     }
 }
 
-state_t state_deal_x_flop_run(fsm_ctxt_t *ctxt) {
-    // continue button press goes to STATE_DEAL_X_TURN
-    return STATE_DEAL_X_TURN;
-}
-
-state_t state_deal_x_turn_run(fsm_ctxt_t *ctxt) {
-    // continue button press goes to STATE_DEAL_X_RIVER
-    return STATE_DEAL_X_RIVER;
-}
-
-state_t state_deal_x_river_run(fsm_ctxt_t *ctxt) {
-    // continue button press goes to STATE_NEXT_HAND
-    return STATE_NEXT_HAND;
-}
 
 state_t state_eject_deck_run(fsm_ctxt_t *ctxt) {
     // eject the deck
@@ -608,12 +607,28 @@ state_t state_eject_deck_run(fsm_ctxt_t *ctxt) {
     }
 }
 
+state_t state_dispenser_fault_run(fsm_ctxt_t *ctxt) {
+    NHD_LCD_Clear();
+    if (ctxt->dispenser_fault == DISPENSER_JAMMED) {
+        NHD_LCD_PrintWrapped("Card dispenser jammed. Clear it and press middle to continue");
+    } else {
+        NHD_LCD_PrintWrapped("No card detected. Check the deck and press middle to continue");
+    }
+    ctxt->dispenser_fault = DISPENSER_OK;
+    XMC_Delay(3000);
+    while(1){
+        buttons_t b = buttons_read();
+        if(b.middle_pressed){
+            return STATE_READY;
+        }
+    }
+}
+
 
 typedef state_t (*state_fn)(fsm_ctxt_t *);
 
 static const state_fn state_table[STATE_COUNT] = {
     [STATE_CONFIG]                  = state_config_run,
-    [STATE_SCAN_DELAY]              = state_scan_delay_run,
     [STATE_SCAN_IDLE]               = state_scan_idle_run,
     [STATE_SCAN_FOLLOW]             = state_scan_follow_run,
     [STATE_SCAN_ADVANCE]            = state_scan_advance_run,
@@ -628,10 +643,8 @@ static const state_fn state_table[STATE_COUNT] = {
     [STATE_FLOP]                    = state_flop_run,
     [STATE_TURN]                    = state_turn_run,
     [STATE_RIVER]                   = state_river_run,
-    [STATE_DEAL_X_FLOP]             = state_deal_x_flop_run,
-    [STATE_DEAL_X_TURN]             = state_deal_x_turn_run,
-    [STATE_DEAL_X_RIVER]            = state_deal_x_river_run,
     [STATE_EJECT_DECK]              = state_eject_deck_run,
+    [STATE_DISPENSER_FAULT]         = state_dispenser_fault_run,
 };
 
 static state_t current = STATE_CONFIG;
@@ -671,6 +684,17 @@ void context_init(fsm_ctxt_t *ctxt) {
     CY_ASSERT(flywheel_ok); // init is outside the assert so Release builds still run it
     (void)flywheel_ok;
 
+    // flywheel break beam on P1.10, timed by CCU41 slice 2 (same wiring as fix-fsm-rewrite)
+    ctxt->flywheel_break_beam = break_beam_factory_capture(XMC_GPIO_PORT1, 10,
+                                                           CCU41, CCU41_CC42,
+                                                           2U, CCU41_IN2_P1_10);
+    CY_ASSERT(ctxt->flywheel_break_beam != NULL);
+    break_beam_init(ctxt->flywheel_break_beam);
+
+    ctxt->card_dispenser_break_beam = break_beam_factory(XMC_GPIO_PORT3, 15);
+    CY_ASSERT(ctxt->card_dispenser_break_beam != NULL);
+    break_beam_init(ctxt->card_dispenser_break_beam);
+
 
     ctxt->to_rpi.dir = DIRECTION_CCW; // scan direction (zero would be DIRECTION_STOP)
     ctxt->to_rpi.reset = true;        // Pi holds in IDLE until STATE_SCAN_IDLE starts a scan
@@ -684,7 +708,14 @@ void context_init(fsm_ctxt_t *ctxt) {
     CY_ASSERT(speaker_ok);
     (void)speaker_ok;
 
-    const lidar07_config_t lidar_cfg = {.channel   = LIDAR07_0_UART_HW};
+    // // TEMPORARY speaker test: the second FAH starts after the first clip's full 16-block
+    // // list (~8.2 s) has finished; silence on the second one means LLP_SRC_EN isn't re-armed
+    // play_sound(&ctxt->speaker, SOUND_NAME_FAH);
+    // XMC_Delay(10000);
+    // play_sound(&ctxt->speaker, SOUND_NAME_FAH);
+    // XMC_Delay(3000);
+
+    static const lidar07_config_t lidar_cfg = {.channel   = LIDAR07_0_UART_HW}; // static: the driver keeps this pointer
     volatile lidar07_err_t status = lidar07_init(&ctxt->distance_sensor, &lidar_cfg);
     if (status != LIDAR07_OK) {
         CY_ASSERT(0);

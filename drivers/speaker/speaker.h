@@ -13,6 +13,8 @@
 typedef enum {
     SOUND_NAME_FAH,
     SOUND_NAME_SPONGEBOB_FAIL,
+    SOUND_NAME_BOO,
+    SOUND_NAME_READY_TO_RUMBLE,
 } sound_name_t;
 
 typedef struct {

@@ -24,6 +24,8 @@ void build_instruction_cards(speaker_t *speaker){
   }
   // Point DMA at the first instruction card.
   XMC_DMA_CH_SetLinkedListPointer(speak_config->dma_number, speak_config->dma_channel, blocks);
+  // a finished clip's last block clears LLP_SRC_EN; set it again so the DMA follows the new list
+  speak_config->dma_number->CH[speak_config->dma_channel].CTLL |= GPDMA0_CH_CTLL_LLP_SRC_EN_Msk;
 }
 
 
@@ -72,6 +74,10 @@ bool speaker_init(speaker_t *speaker, speaker_config_t *cfg) {
         while (XMC_DMA_CH_IsEnabled(cfg->dma_number, cfg->dma_channel)) {}
     }
 
+    // idle the DAC at silence (mid-scale) instead of the generated config's 0, so the
+    // first clip after boot doesn't start with a 0 -> 2048 jump that swallows its start
+    XMC_DAC_CH_Write(cfg->dac_number, cfg->dac_channel, 2048U);
+
     // assign all config stuff into the speaker member.
     speaker->config = *cfg;
     return true;
@@ -107,6 +113,18 @@ bool play_sound(speaker_t *speaker, sound_name_t sfx_name) {
             // copy the array into audio
             for (uint32_t i = 0; i < spongebob_fail_len; ++i) {
                 audio[i] = spongebob_fail[i];
+            }
+            break;
+        case SOUND_NAME_BOO:
+            // copy the array into audio
+            for (uint32_t i = 0; i < boo_len; ++i) {
+                audio[i] = boo[i];
+            }
+            break;
+        case SOUND_NAME_READY_TO_RUMBLE:
+            // copy the array into audio
+            for (uint32_t i = 0; i < ready_to_rumble_len; ++i) {
+                audio[i] = ready_to_rumble[i];
             }
             break;
         default:

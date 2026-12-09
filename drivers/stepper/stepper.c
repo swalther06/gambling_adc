@@ -94,6 +94,10 @@ void stepper_init(stepper *const uniqueStepper){
 }
 
 
+void stepper_zero_position(stepper *const uniqueStepper){
+    uniqueStepper->position = 0;
+}
+
 direction_t stepper_get_direction(const stepper *const uniqueStepper){
     return uniqueStepper->direction;
 }
