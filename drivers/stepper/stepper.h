@@ -49,6 +49,8 @@ stepper *stepper_factory(XMC_GPIO_PORT_t *const dirport, const uint8_t dirpin,
 //returns: nothing
 void stepper_init(stepper *const uniqueStepper);
 
+void stepper_zero_position(stepper *const uniqueStepper);
+
 //input:    specific stepper struct pointer
 //modifies: nothing
 //returns:  current DIR pin setting: DIRECTION_CW or DIRECTION_CCW

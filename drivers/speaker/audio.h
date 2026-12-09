@@ -13,4 +13,10 @@ extern const uint32_t fah_len;   // number of samples
 extern const uint32_t spongebob_fail[];
 extern const uint32_t spongebob_fail_len;   // number of samples
 
+extern const uint32_t boo[];
+extern const uint32_t boo_len;   // number of samples
+
+extern const uint32_t ready_to_rumble[];
+extern const uint32_t ready_to_rumble_len;   // number of samples
+
 #endif // AUDIO_H
